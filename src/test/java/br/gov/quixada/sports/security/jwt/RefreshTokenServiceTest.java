@@ -106,7 +106,7 @@ class RefreshTokenServiceTest {
                 .createdAt(now.minusHours(1))
                 .expiresAt(now.plusDays(6))
                 .build();
-        when(repository.findByTokenHash(sha256Hex(oldRaw))).thenReturn(Optional.of(existing));
+        when(repository.findByTokenHashForUpdate(sha256Hex(oldRaw))).thenReturn(Optional.of(existing));
 
         var rotated = service.rotate(oldRaw);
 
@@ -134,7 +134,7 @@ class RefreshTokenServiceTest {
                 .expiresAt(now.plusDays(5))
                 .revokedAt(now.minusMinutes(30))
                 .build();
-        when(repository.findByTokenHash(sha256Hex(reusedRaw))).thenReturn(Optional.of(revokedToken));
+        when(repository.findByTokenHashForUpdate(sha256Hex(reusedRaw))).thenReturn(Optional.of(revokedToken));
 
         assertThatThrownBy(() -> service.rotate(reusedRaw))
                 .isInstanceOf(InvalidRefreshTokenException.class)
@@ -158,7 +158,7 @@ class RefreshTokenServiceTest {
                 .createdAt(now.minusDays(8))
                 .expiresAt(now)
                 .build();
-        when(repository.findByTokenHash(sha256Hex(expiredRaw))).thenReturn(Optional.of(expiredToken));
+        when(repository.findByTokenHashForUpdate(sha256Hex(expiredRaw))).thenReturn(Optional.of(expiredToken));
 
         assertThatThrownBy(() -> service.rotate(expiredRaw))
                 .isInstanceOf(InvalidRefreshTokenException.class)
@@ -182,7 +182,7 @@ class RefreshTokenServiceTest {
                 .createdAt(now.minusHours(1))
                 .expiresAt(now.plusDays(6))
                 .build();
-        when(repository.findByTokenHash(sha256Hex(raw))).thenReturn(Optional.of(token));
+        when(repository.findByTokenHashForUpdate(sha256Hex(raw))).thenReturn(Optional.of(token));
 
         assertThatThrownBy(() -> service.rotate(raw))
                 .isInstanceOf(InvalidRefreshTokenException.class)
@@ -199,7 +199,7 @@ class RefreshTokenServiceTest {
                 .isInstanceOf(InvalidRefreshTokenException.class)
                 .hasMessage("Invalid or expired refresh token");
 
-        when(repository.findByTokenHash(sha256Hex("unknown"))).thenReturn(Optional.empty());
+        when(repository.findByTokenHashForUpdate(sha256Hex("unknown"))).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.rotate("unknown"))
                 .isInstanceOf(InvalidRefreshTokenException.class)
                 .hasMessage("Invalid or expired refresh token");
@@ -213,5 +213,16 @@ class RefreshTokenServiceTest {
         service.revokeAllForUser(user);
 
         verify(repository).revokeAllActiveByUserId(user.getId(), now);
+    }
+
+    @Test
+    @DisplayName("should purge expired and old revoked tokens using configured retention")
+    void shouldPurgeExpiredAndOldRevokedTokens() {
+        when(repository.purgeExpiredOrRevoked(now, now.minusDays(7))).thenReturn(4);
+
+        int removed = service.purgeExpiredAndOldRevoked();
+
+        assertThat(removed).isEqualTo(4);
+        verify(repository).purgeExpiredOrRevoked(now, now.minusDays(7));
     }
 }

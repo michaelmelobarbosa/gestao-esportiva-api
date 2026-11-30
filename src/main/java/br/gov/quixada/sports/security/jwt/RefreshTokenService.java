@@ -52,7 +52,7 @@ public class RefreshTokenService {
             throw new InvalidRefreshTokenException("Invalid or expired refresh token");
         }
 
-        var token = repository.findByTokenHash(sha256Hex(rawToken))
+        var token = repository.findByTokenHashForUpdate(sha256Hex(rawToken))
                 .orElseThrow(() -> new InvalidRefreshTokenException("Invalid or expired refresh token"));
 
         LocalDateTime now = LocalDateTime.now(clock);
@@ -86,6 +86,13 @@ public class RefreshTokenService {
     @Transactional
     public void revokeAllForUser(User user) {
         repository.revokeAllActiveByUserId(user.getId(), LocalDateTime.now(clock));
+    }
+
+    @Transactional
+    public int purgeExpiredAndOldRevoked() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDateTime revokedCutoff = now.minus(properties.refreshExpiration());
+        return repository.purgeExpiredOrRevoked(now, revokedCutoff);
     }
 
     private String generateRawToken() {

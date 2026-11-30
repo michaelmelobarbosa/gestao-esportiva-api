@@ -8,6 +8,7 @@ import br.gov.quixada.sports.category.Category;
 import br.gov.quixada.sports.category.CategoryStatus;
 import br.gov.quixada.sports.competition.Competition;
 import br.gov.quixada.sports.competition.CompetitionStatus;
+import br.gov.quixada.sports.competition.exception.CompetitionNotEditableException;
 import br.gov.quixada.sports.registration.exception.AthleteOutsideCategoryException;
 import br.gov.quixada.sports.registration.exception.AthleteAlreadyRegisteredException;
 import br.gov.quixada.sports.registration.exception.AthleteRegistrationNotFoundException;
@@ -57,7 +58,7 @@ public class AthleteRegistrationService {
 
     @Transactional
     public AthleteRegistration save(AthleteRegistration registration, Long teamRegistrationId, Long athleteId) {
-        TeamRegistration teamRegistration = findTeamRegistration(teamRegistrationId);
+        TeamRegistration teamRegistration = findTeamRegistrationForUpdate(teamRegistrationId);
         Athlete athlete = findAthlete(athleteId);
 
         validateOpenCompetition(teamRegistration.getCompetition());
@@ -83,9 +84,19 @@ public class AthleteRegistrationService {
     public AthleteRegistration changeStatus(Long id, RegistrationStatus status) {
         AthleteRegistration registration = findByIdOrThrowNotFound(id);
 
+        if (registration.getStatus() == status) {
+            return registration;
+        }
         if (!registration.getStatus().canTransitionTo(status)) {
             throw new InvalidStatusTransitionException(
                     "Invalid status transition: " + registration.getStatus() + " -> " + status);
+        }
+
+        TeamRegistration teamRegistration = registration.getTeamRegistration();
+        validateEditableCompetition(teamRegistration != null ? teamRegistration.getCompetition() : null);
+
+        if (status == RegistrationStatus.APPROVED && teamRegistration != null) {
+            validateActiveTeamRegistration(teamRegistration);
         }
 
         validateLastAthleteRemoval(registration, status);
@@ -95,6 +106,13 @@ public class AthleteRegistrationService {
         }
 
         registration.changeStatus(status, LocalDateTime.now(clock));
+        if (status == RegistrationStatus.PENDING) {
+            try {
+                return repository.saveAndFlush(registration);
+            } catch (DataIntegrityViolationException e) {
+                throw translateUniquenessViolation(e);
+            }
+        }
         return registration;
     }
 
@@ -113,11 +131,21 @@ public class AthleteRegistrationService {
     public AthleteRegistration update(Long id, String jerseyNumber) {
         AthleteRegistration registration = findByIdOrThrowNotFound(id);
 
+        if (registration.getStatus() != RegistrationStatus.PENDING
+                && registration.getStatus() != RegistrationStatus.APPROVED) {
+            throw new InvalidStatusTransitionException("Only PENDING or APPROVED athlete registrations can be edited");
+        }
+        TeamRegistration teamRegistration = registration.getTeamRegistration();
+        if (teamRegistration != null) {
+            validateActiveTeamRegistration(teamRegistration);
+            validateEditableCompetition(teamRegistration.getCompetition());
+        }
+
         if (jerseyNumber.equals(registration.getJerseyNumber())) {
             return registration;
         }
 
-        Long teamRegistrationId = registration.getTeamRegistration().getId();
+        Long teamRegistrationId = teamRegistration.getId();
         if (repository.existsByTeamRegistrationIdAndJerseyNumberAndIdNotAndStatusIn(
                 teamRegistrationId, jerseyNumber, id, RegistrationStatus.OCCUPY_SLOT)) {
             throw new JerseyNumberAlreadyUsedException("Jersey number already used in this registration");
@@ -149,13 +177,23 @@ public class AthleteRegistrationService {
             return;
         }
         int maxAthletes = category.getMaxAthletes();
-        if (!alreadyOccupiesSlot) {
-            long currentCount = repository.countByTeamRegistrationIdAndStatusIn(
-                    teamRegistrationId, RegistrationStatus.OCCUPY_SLOT);
-            if (currentCount >= maxAthletes) {
-                throw new RosterLimitExceededException(
-                        "Team roster has reached the category maximum of " + maxAthletes + " athletes");
-            }
+        long currentCount = repository.countByTeamRegistrationIdAndStatusIn(
+                teamRegistrationId, RegistrationStatus.OCCUPY_SLOT);
+        boolean exceeded = alreadyOccupiesSlot ? currentCount > maxAthletes : currentCount >= maxAthletes;
+        if (exceeded) {
+            throw new RosterLimitExceededException(
+                    "Team roster has reached the category maximum of " + maxAthletes + " athletes");
+        }
+    }
+
+    private void validateEditableCompetition(Competition competition) {
+        if (competition == null) {
+            return;
+        }
+        CompetitionStatus competitionStatus = competition.calculateStatus(LocalDate.now(clock));
+        if (competitionStatus == CompetitionStatus.COMPLETED || competitionStatus == CompetitionStatus.CANCELED) {
+            throw new CompetitionNotEditableException(
+                    "A canceled or completed competition does not allow registration changes");
         }
     }
 
@@ -261,8 +299,8 @@ public class AthleteRegistrationService {
         }
     }
 
-    private TeamRegistration findTeamRegistration(Long id) {
-        return teamRegistrationRepository.findById(id)
+    private TeamRegistration findTeamRegistrationForUpdate(Long id) {
+        return teamRegistrationRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new TeamRegistrationNotFoundException("Team registration not found"));
     }
 

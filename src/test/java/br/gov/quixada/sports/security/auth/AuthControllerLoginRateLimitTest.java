@@ -167,6 +167,38 @@ class AuthControllerLoginRateLimitTest {
         mockMvc.perform(loginFrom(IP)).andExpect(status().isUnauthorized());
     }
 
+    @Test
+    @DisplayName("should return 429 with Retry-After on register when IP limit is exceeded")
+    void shouldLimitRegisterByIp() throws Exception {
+        configure(2, 5);
+
+        mockMvc.perform(registerFrom(IP, "a@example.com")).andExpect(status().isOk());
+        mockMvc.perform(registerFrom(IP, "b@example.com")).andExpect(status().isOk());
+
+        mockMvc.perform(registerFrom(IP, "c@example.com"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists(HttpHeaders.RETRY_AFTER))
+                .andExpect(jsonPath("$.status").value(429));
+    }
+
+    @Test
+    @DisplayName("should return 429 with Retry-After on refresh when IP limit is exceeded")
+    void shouldLimitRefreshByIp() throws Exception {
+        configure(2, 5);
+        var user = new User(1L, "john", "john@example.com", "hash", UserRole.USER,
+                br.gov.quixada.sports.security.users.UserStatus.ACTIVE);
+        when(refreshTokenService.rotate("tok")).thenReturn(new RefreshTokenService.RotatedTokens(user, "tok2"));
+        when(jwtService.generateToken(user)).thenReturn("access");
+
+        mockMvc.perform(refreshFrom(IP)).andExpect(status().isOk());
+        mockMvc.perform(refreshFrom(IP)).andExpect(status().isOk());
+
+        mockMvc.perform(refreshFrom(IP))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists(HttpHeaders.RETRY_AFTER))
+                .andExpect(jsonPath("$.status").value(429));
+    }
+
     private void configure(long maxPerIp, long maxPerIpEmail) {
         var properties = new LoginRateLimitProperties(maxPerIp, maxPerIpEmail, WINDOW, 1000);
         var limiter = new LoginRateLimiter(properties, new ClockTimeMeter(clock));
@@ -186,6 +218,32 @@ class AuthControllerLoginRateLimitTest {
         return post("/v1/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body)
+                .with(request -> {
+                    request.setRemoteAddr(ip);
+                    return request;
+                });
+    }
+
+    private MockHttpServletRequestBuilder registerFrom(String ip, String email) {
+        var body = """
+                {"username":"john","email":"%s","password":"password123"}
+                """.formatted(email);
+
+        return post("/v1/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body)
+                .with(request -> {
+                    request.setRemoteAddr(ip);
+                    return request;
+                });
+    }
+
+    private MockHttpServletRequestBuilder refreshFrom(String ip) {
+        return post("/v1/auth/refresh")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"refreshToken":"tok"}
+                        """)
                 .with(request -> {
                     request.setRemoteAddr(ip);
                     return request;

@@ -66,6 +66,12 @@ public class TeamService {
     @Transactional
     public Team activate(Long id) {
         Team team = findByIdOrThrowNotFound(id);
+        if (team.getClub() != null && team.getClub().getStatus() != ClubStatus.ACTIVE) {
+            throw new InactiveClubException("Club is inactive and team cannot be activated");
+        }
+        if (team.getModality() != null && team.getModality().getStatus() != ModalityStatus.ACTIVE) {
+            throw new InactiveModalityException("Modality is inactive and team cannot be activated");
+        }
         team.activate();
         return team;
     }

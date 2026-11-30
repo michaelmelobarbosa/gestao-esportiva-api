@@ -23,6 +23,8 @@ public class LoginRateLimiter {
 
     private static final String IP_PREFIX = "ip:";
     private static final String PAIR_PREFIX = "pair:";
+    private static final String REGISTER_IP_PREFIX = "reg-ip:";
+    private static final String REFRESH_IP_PREFIX = "ref-ip:";
 
     private final LoginRateLimitProperties properties;
     private final TimeMeter timeMeter;
@@ -64,17 +66,35 @@ public class LoginRateLimiter {
         return Optional.empty();
     }
 
-    /** Returns the consumed attempt when login succeeds. */
-    public void returnAttempt(String ip, String email) {
-        var bucketIp = buckets.getIfPresent(ipKey(ip));
-        if (bucketIp != null) {
-            bucketIp.addTokens(1);
-        }
+    /**
+     * Consumes one attempt from the per-IP registration bucket.
+     */
+    public Optional<Duration> attemptRegister(String ip) {
+        return attemptIpBucket(REGISTER_IP_PREFIX, ip);
+    }
 
+    /**
+     * Consumes one attempt from the per-IP refresh bucket.
+     */
+    public Optional<Duration> attemptRefresh(String ip) {
+        return attemptIpBucket(REFRESH_IP_PREFIX, ip);
+    }
+
+    /** Returns the consumed (IP, email) pair attempt when login succeeds. */
+    public void returnAttempt(String ip, String email) {
         var bucketPar = buckets.getIfPresent(pairKey(ip, email));
         if (bucketPar != null) {
             bucketPar.addTokens(1);
         }
+    }
+
+    private Optional<Duration> attemptIpBucket(String prefix, String ip) {
+        var bucketIp = bucket(prefix + (ip == null ? "" : ip), properties.maxPerIp());
+        var probeIp = bucketIp.tryConsumeAndReturnRemaining(1);
+        if (!probeIp.isConsumed()) {
+            return waitTime(probeIp);
+        }
+        return Optional.empty();
     }
 
     private Bucket bucket(String key, long capacity) {

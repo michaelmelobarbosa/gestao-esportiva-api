@@ -347,5 +347,31 @@ class TeamServiceTest {
             assertThatThrownBy(() -> service.deactivate(1L))
                     .isInstanceOf(ActiveReferenceException.class);
         }
+
+        @Test
+        @DisplayName("should block activating a team whose club is inactive")
+        void shouldBlockActivatingTeamWithInactiveClub() {
+            Club club = Club.builder().id(1L).name("Club A").status(ClubStatus.INACTIVE).build();
+            Modality modality = aModality();
+            Team team = Team.builder().id(1L).name("Team A").club(club).modality(modality)
+                    .status(TeamStatus.INACTIVE).build();
+            when(repository.findById(1L)).thenReturn(Optional.of(team));
+
+            assertThatThrownBy(() -> service.activate(1L))
+                    .isInstanceOf(InactiveClubException.class);
+        }
+
+        @Test
+        @DisplayName("should block activating a team whose modality is inactive")
+        void shouldBlockActivatingTeamWithInactiveModality() {
+            Club club = aClub();
+            Modality modality = Modality.builder().id(2L).name("Soccer").status(ModalityStatus.INACTIVE).build();
+            Team team = Team.builder().id(1L).name("Team A").club(club).modality(modality)
+                    .status(TeamStatus.INACTIVE).build();
+            when(repository.findById(1L)).thenReturn(Optional.of(team));
+
+            assertThatThrownBy(() -> service.activate(1L))
+                    .isInstanceOf(br.gov.quixada.sports.modality.exception.InactiveModalityException.class);
+        }
     }
 }

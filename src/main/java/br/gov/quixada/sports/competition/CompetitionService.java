@@ -2,6 +2,7 @@ package br.gov.quixada.sports.competition;
 
 import br.gov.quixada.sports.competition.exception.CompetitionNotFoundException;
 import br.gov.quixada.sports.competition.exception.CompetitionStatusTransitionException;
+import br.gov.quixada.sports.competition.exception.InvalidPeriodException;
 import br.gov.quixada.sports.registration.TeamRegistrationService;
 import br.gov.quixada.sports.modality.Modality;
 import br.gov.quixada.sports.match.MatchService;
@@ -64,6 +65,9 @@ public class CompetitionService {
         if (competition.getStatus() == CompetitionStatus.CANCELED) {
             return competition;
         }
+        if (competition.calculateStatus(LocalDate.now(clock)) == CompetitionStatus.COMPLETED) {
+            throw new CompetitionStatusTransitionException("A completed competition cannot be canceled");
+        }
 
         competition.cancel(LocalDateTime.now(clock));
         teamRegistrationService.cancelByCompetition(id);
@@ -89,6 +93,8 @@ public class CompetitionService {
     @Transactional
     public Competition update(Long id, Competition competitionToUpdate) {
         Competition existingCompetition = findByIdOrThrowNotFound(id);
+        LocalDate today = LocalDate.now(clock);
+        existingCompetition.syncStatus(today);
         existingCompetition.updateDetails(
                 competitionToUpdate.getName(),
                 competitionToUpdate.getYear(),
@@ -97,7 +103,12 @@ public class CompetitionService {
                 competitionToUpdate.getStartDate(),
                 competitionToUpdate.getEndDate()
         );
-        existingCompetition.syncStatus(LocalDate.now(clock));
+        if (matchService.hasScheduledMatchOutsidePeriod(
+                id, competitionToUpdate.getStartDate(), competitionToUpdate.getEndDate())) {
+            throw new InvalidPeriodException(
+                    "Cannot update competition dates because scheduled matches fall outside the new period");
+        }
+        existingCompetition.syncStatus(today);
         return existingCompetition;
     }
 

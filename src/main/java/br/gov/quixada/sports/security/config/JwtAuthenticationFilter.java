@@ -36,9 +36,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private void authenticate(String token) {
         try {
             var claims = jwtService.extractClaims(token);
-            userRepository.findByEmail(claims.email()).map(UserDetailsAdapter::new)
+            userRepository.findById(claims.userId()).map(UserDetailsAdapter::new)
                     .filter(UserDetailsAdapter::isEnabled)
                     .filter(userDetails -> userDetails.user().getTokenVersion() == claims.tokenVersion())
+                    .filter(userDetails -> userDetails.user().getEmail().equalsIgnoreCase(claims.email()))
                     .ifPresent(userDetails -> {
                         var authentication = new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
                         SecurityContextHolder.getContext().setAuthentication(authentication);

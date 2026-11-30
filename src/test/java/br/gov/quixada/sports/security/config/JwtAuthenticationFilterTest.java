@@ -54,8 +54,9 @@ class JwtAuthenticationFilterTest {
     @DisplayName("should authenticate when the token is valid")
     void shouldAuthenticateWithValidToken() throws Exception {
         var user = new User("john", "john@example.com", "hash", UserRole.USER);
-        when(jwtService.extractClaims("token")).thenReturn(new JwtService.TokenClaims("john@example.com", 0));
-        when(userRepository.findByEmail("john@example.com")).thenReturn(Optional.of(user));
+        user.setId(1L);
+        when(jwtService.extractClaims("token")).thenReturn(new JwtService.TokenClaims(1L, "john@example.com", 0));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
 
         var request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer token");
@@ -102,8 +103,8 @@ class JwtAuthenticationFilterTest {
     @Test
     @DisplayName("should continue without authentication when the token user does not exist")
     void shouldContinueWithoutAuthenticationWhenUserDoesNotExist() throws Exception {
-        when(jwtService.extractClaims("token")).thenReturn(new JwtService.TokenClaims("missing@example.com", 0));
-        when(userRepository.findByEmail("missing@example.com")).thenReturn(Optional.empty());
+        when(jwtService.extractClaims("token")).thenReturn(new JwtService.TokenClaims(99L, "missing@example.com", 0));
+        when(userRepository.findById(99L)).thenReturn(Optional.empty());
 
         var request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer token");
@@ -119,9 +120,10 @@ class JwtAuthenticationFilterTest {
     @DisplayName("should not authenticate an inactive user")
     void shouldNotAuthenticateInactiveUser() throws Exception {
         var user = new User("john", "john@example.com", "hash", UserRole.USER);
+        user.setId(1L);
         user.setStatus(br.gov.quixada.sports.security.users.UserStatus.INACTIVE);
-        when(jwtService.extractClaims("token")).thenReturn(new JwtService.TokenClaims("john@example.com", 0));
-        when(userRepository.findByEmail("john@example.com")).thenReturn(Optional.of(user));
+        when(jwtService.extractClaims("token")).thenReturn(new JwtService.TokenClaims(1L, "john@example.com", 0));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
 
         var request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer token");
@@ -136,9 +138,27 @@ class JwtAuthenticationFilterTest {
     @DisplayName("should not authenticate when token ver claim does not match user tokenVersion")
     void shouldNotAuthenticateWhenTokenVersionMismatches() throws Exception {
         var user = new User("john", "john@example.com", "hash", UserRole.USER);
+        user.setId(1L);
         user.incrementTokenVersion();
-        when(jwtService.extractClaims("token")).thenReturn(new JwtService.TokenClaims("john@example.com", 0));
-        when(userRepository.findByEmail("john@example.com")).thenReturn(Optional.of(user));
+        when(jwtService.extractClaims("token")).thenReturn(new JwtService.TokenClaims(1L, "john@example.com", 0));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+
+        var request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer token");
+        var chain = new MockFilterChain();
+
+        filter.doFilter(request, new MockHttpServletResponse(), chain);
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+    }
+
+    @Test
+    @DisplayName("should not authenticate when token email does not match user email")
+    void shouldNotAuthenticateWhenEmailMismatches() throws Exception {
+        var user = new User("john", "john.new@example.com", "hash", UserRole.USER);
+        user.setId(1L);
+        when(jwtService.extractClaims("token")).thenReturn(new JwtService.TokenClaims(1L, "john@example.com", 0));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
 
         var request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer token");

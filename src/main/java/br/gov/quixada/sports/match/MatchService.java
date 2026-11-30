@@ -118,7 +118,7 @@ public class MatchService {
     public List<Match> generateSchedule(Long competitionId, Long categoryId, MatchScheduleGenerateRequest request) {
         Competition competition = competitionRepository.findById(competitionId)
                 .orElseThrow(() -> new CompetitionNotFoundException("Competition not found"));
-        Category category = categoryRepository.findById(categoryId)
+        Category category = categoryRepository.findByIdForUpdate(categoryId)
                 .orElseThrow(() -> new CategoryNotFoundException("Category not found"));
 
         if (!category.getCompetition().getId().equals(competition.getId())) {
@@ -199,6 +199,18 @@ public class MatchService {
 
         match.recordResult(request.homeGoals(), request.awayGoals());
         return match;
+    }
+
+    @Transactional(readOnly = true)
+    public boolean hasScheduledMatchOutsidePeriod(Long competitionId, LocalDate startDate, LocalDate endDate) {
+        if (startDate == null || endDate == null) {
+            return false;
+        }
+        return repository.existsNonCanceledMatchOutsidePeriod(
+                competitionId,
+                MatchStatus.CANCELED,
+                startDate.atStartOfDay(),
+                endDate.plusDays(1).atStartOfDay());
     }
 
     @Transactional

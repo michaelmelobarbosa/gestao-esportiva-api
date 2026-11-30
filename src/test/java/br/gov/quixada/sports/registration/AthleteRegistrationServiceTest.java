@@ -22,6 +22,7 @@ import br.gov.quixada.sports.athlete.exception.AthleteNotFoundException;
 import br.gov.quixada.sports.category.Category;
 import br.gov.quixada.sports.competition.Competition;
 import br.gov.quixada.sports.competition.CompetitionStatus;
+import br.gov.quixada.sports.competition.exception.CompetitionNotEditableException;
 import br.gov.quixada.sports.team.Team;
 import br.gov.quixada.sports.registration.exception.AthleteOutsideCategoryException;
 import br.gov.quixada.sports.registration.exception.AthleteAlreadyRegisteredException;
@@ -175,7 +176,7 @@ class AthleteRegistrationServiceTest {
         void shouldSaveWhenDataIsValid() {
             TeamRegistration teamRegistration = aTeamRegistration(aCategory(2L, 18, 40));
             Athlete athlete = anAthlete(LocalDate.of(2000, 6, 15));
-            when(teamRegistrationRepository.findById(1L)).thenReturn(Optional.of(teamRegistration));
+            when(teamRegistrationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(teamRegistration));
             when(athleteRepository.findById(2L)).thenReturn(Optional.of(athlete));
             when(repository.saveAndFlush(any(AthleteRegistration.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -203,7 +204,7 @@ class AthleteRegistrationServiceTest {
         @DisplayName("should throw AthleteNotFoundException when the athlete does not exist")
         void shouldThrowNotFoundWhenAthleteDoesNotExist() {
             TeamRegistration teamRegistration = aTeamRegistration(aCategory(2L, 18, 40));
-            when(teamRegistrationRepository.findById(1L)).thenReturn(Optional.of(teamRegistration));
+            when(teamRegistrationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(teamRegistration));
             AthleteRegistration registration = AthleteRegistration.builder().jerseyNumber("10").build();
 
             assertThatThrownBy(() -> service.save(registration, 1L, 99L))
@@ -216,7 +217,7 @@ class AthleteRegistrationServiceTest {
         void shouldThrowAlreadyRegisteredWhenSameTeam() {
             TeamRegistration teamRegistration = aTeamRegistration(aCategory(2L, 18, 40));
             Athlete athlete = anAthlete(LocalDate.of(2000, 6, 15));
-            when(teamRegistrationRepository.findById(1L)).thenReturn(Optional.of(teamRegistration));
+            when(teamRegistrationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(teamRegistration));
             when(athleteRepository.findById(2L)).thenReturn(Optional.of(athlete));
             when(repository.existsByTeamRegistrationIdAndAthleteIdAndStatusIn(1L, 2L, RegistrationStatus.OCCUPY_SLOT)).thenReturn(true);
             AthleteRegistration registration = AthleteRegistration.builder().jerseyNumber("10").build();
@@ -231,7 +232,7 @@ class AthleteRegistrationServiceTest {
         void shouldThrowAlreadyRegisteredWhenOtherTeamInCompetition() {
             TeamRegistration teamRegistration = aTeamRegistration(aCategory(2L, 18, 40));
             Athlete athlete = anAthlete(LocalDate.of(2000, 6, 15));
-            when(teamRegistrationRepository.findById(1L)).thenReturn(Optional.of(teamRegistration));
+            when(teamRegistrationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(teamRegistration));
             when(athleteRepository.findById(2L)).thenReturn(Optional.of(athlete));
             when(repository.existsByTeamRegistrationCompetitionIdAndAthleteIdAndStatusIn(1L, 2L, RegistrationStatus.OCCUPY_SLOT)).thenReturn(true);
             AthleteRegistration registration = AthleteRegistration.builder().jerseyNumber("10").build();
@@ -246,7 +247,7 @@ class AthleteRegistrationServiceTest {
         void shouldThrowJerseyNumberAlreadyUsed() {
             TeamRegistration teamRegistration = aTeamRegistration(aCategory(2L, 18, 40));
             Athlete athlete = anAthlete(LocalDate.of(2000, 6, 15));
-            when(teamRegistrationRepository.findById(1L)).thenReturn(Optional.of(teamRegistration));
+            when(teamRegistrationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(teamRegistration));
             when(athleteRepository.findById(2L)).thenReturn(Optional.of(athlete));
             when(repository.existsByTeamRegistrationIdAndJerseyNumberAndStatusIn(1L, "10", RegistrationStatus.OCCUPY_SLOT)).thenReturn(true);
             AthleteRegistration registration = AthleteRegistration.builder().jerseyNumber("10").build();
@@ -261,7 +262,7 @@ class AthleteRegistrationServiceTest {
         void shouldThrowAthleteOutsideCategory() {
             TeamRegistration teamRegistration = aTeamRegistration(aCategory(2L, 30, 40));
             Athlete athlete = anAthlete(LocalDate.of(2000, 6, 15));
-            when(teamRegistrationRepository.findById(1L)).thenReturn(Optional.of(teamRegistration));
+            when(teamRegistrationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(teamRegistration));
             when(athleteRepository.findById(2L)).thenReturn(Optional.of(athlete));
             AthleteRegistration registration = AthleteRegistration.builder().jerseyNumber("10").build();
 
@@ -275,7 +276,7 @@ class AthleteRegistrationServiceTest {
         void shouldSaveWhenBirthDateIsNull() {
             TeamRegistration teamRegistration = aTeamRegistration(aCategory(2L, 30, 40));
             Athlete athlete = anAthlete(null);
-            when(teamRegistrationRepository.findById(1L)).thenReturn(Optional.of(teamRegistration));
+            when(teamRegistrationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(teamRegistration));
             when(athleteRepository.findById(2L)).thenReturn(Optional.of(athlete));
             when(repository.saveAndFlush(any(AthleteRegistration.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -302,7 +303,7 @@ class AthleteRegistrationServiceTest {
                     .build();
             TeamRegistration teamRegistration = aTeamRegistration(category);
             Athlete athlete = anAthlete(LocalDate.of(2000, 6, 15));
-            when(teamRegistrationRepository.findById(1L)).thenReturn(Optional.of(teamRegistration));
+            when(teamRegistrationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(teamRegistration));
             when(athleteRepository.findById(2L)).thenReturn(Optional.of(athlete));
             when(repository.countByTeamRegistrationIdAndStatusIn(1L, RegistrationStatus.OCCUPY_SLOT))
                     .thenReturn(12L);
@@ -319,7 +320,7 @@ class AthleteRegistrationServiceTest {
         void shouldTranslateDuplicateJerseyConstraintOnSave() {
             TeamRegistration teamRegistration = aTeamRegistration(aCategory(2L, 18, 40));
             Athlete athlete = anAthlete(LocalDate.of(2000, 6, 15));
-            when(teamRegistrationRepository.findById(1L)).thenReturn(Optional.of(teamRegistration));
+            when(teamRegistrationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(teamRegistration));
             when(athleteRepository.findById(2L)).thenReturn(Optional.of(athlete));
             when(repository.saveAndFlush(any(AthleteRegistration.class)))
                     .thenThrow(new DataIntegrityViolationException("Duplicate entry",
@@ -337,7 +338,7 @@ class AthleteRegistrationServiceTest {
         void shouldTranslateDuplicateAthleteConstraintOnSave() {
             TeamRegistration teamRegistration = aTeamRegistration(aCategory(2L, 18, 40));
             Athlete athlete = anAthlete(LocalDate.of(2000, 6, 15));
-            when(teamRegistrationRepository.findById(1L)).thenReturn(Optional.of(teamRegistration));
+            when(teamRegistrationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(teamRegistration));
             when(athleteRepository.findById(2L)).thenReturn(Optional.of(athlete));
             when(repository.saveAndFlush(any(AthleteRegistration.class)))
                     .thenThrow(new DataIntegrityViolationException("Duplicate entry",
@@ -455,7 +456,7 @@ class AthleteRegistrationServiceTest {
                     .birthDate(LocalDate.of(2000, 6, 15))
                     .status(br.gov.quixada.sports.athlete.AthleteStatus.INACTIVE)
                     .build();
-            when(teamRegistrationRepository.findById(1L)).thenReturn(Optional.of(teamRegistration));
+            when(teamRegistrationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(teamRegistration));
             when(athleteRepository.findById(2L)).thenReturn(Optional.of(athlete));
 
             assertThatThrownBy(() -> service.save(AthleteRegistration.builder().jerseyNumber("10").build(), 1L, 2L))
@@ -478,7 +479,7 @@ class AthleteRegistrationServiceTest {
                     .team(aTeam(3L, 10L)).status(RegistrationStatus.PENDING)
                     .build();
             Athlete athlete = anAthlete(LocalDate.of(2000, 6, 15));
-            when(teamRegistrationRepository.findById(1L)).thenReturn(Optional.of(teamRegistration));
+            when(teamRegistrationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(teamRegistration));
             when(athleteRepository.findById(2L)).thenReturn(Optional.of(athlete));
 
             assertThatThrownBy(() -> service.save(AthleteRegistration.builder().jerseyNumber("10").build(), 1L, 2L))
@@ -607,10 +608,142 @@ class AthleteRegistrationServiceTest {
                     .teamRegistration(teamRegistration).athlete(athlete).jerseyNumber("10")
                     .build();
             when(repository.findById(10L)).thenReturn(Optional.of(registration));
+            when(repository.countByTeamRegistrationIdAndStatusIn(1L, RegistrationStatus.OCCUPY_SLOT))
+                    .thenReturn(12L);
+            when(repository.saveAndFlush(registration)).thenReturn(registration);
 
             AthleteRegistration result = service.changeStatus(10L, RegistrationStatus.PENDING);
 
             assertThat(result.getStatus()).isEqualTo(RegistrationStatus.PENDING);
+        }
+
+        @Test
+        @DisplayName("should keep PENDING idempotently even when competition registration is closed")
+        void shouldKeepPendingIdempotentlyWhenRegistrationClosed() {
+            Competition closed = Competition.builder().id(1L).name("Test Cup")
+                    .status(CompetitionStatus.REGISTRATION_CLOSED).build();
+            TeamRegistration teamRegistration = TeamRegistration.builder()
+                    .id(1L).competition(closed).status(RegistrationStatus.PENDING).build();
+            AthleteRegistration registration = AthleteRegistration.builder()
+                    .id(10L).status(RegistrationStatus.PENDING).teamRegistration(teamRegistration).build();
+            when(repository.findById(10L)).thenReturn(Optional.of(registration));
+
+            AthleteRegistration result = service.changeStatus(10L, RegistrationStatus.PENDING);
+
+            assertThat(result.getStatus()).isEqualTo(RegistrationStatus.PENDING);
+        }
+
+        @Test
+        @DisplayName("should reject approving athlete when team registration is REJECTED")
+        void shouldRejectApprovalWhenTeamIsRejected() {
+            TeamRegistration rejectedTeam = TeamRegistration.builder()
+                    .id(1L)
+                    .competition(Competition.builder().id(1L).name("Test Cup")
+                            .status(CompetitionStatus.REGISTRATION_OPEN).build())
+                    .status(RegistrationStatus.REJECTED)
+                    .build();
+            AthleteRegistration registration = AthleteRegistration.builder()
+                    .id(10L).status(RegistrationStatus.PENDING).teamRegistration(rejectedTeam).build();
+            when(repository.findById(10L)).thenReturn(Optional.of(registration));
+
+            assertThatThrownBy(() -> service.changeStatus(10L, RegistrationStatus.APPROVED))
+                    .isInstanceOf(InvalidRegistrationException.class)
+                    .hasMessage("Team registration is not active");
+        }
+
+        @Test
+        @DisplayName("should reject status changes when competition is COMPLETED")
+        void shouldRejectChangeStatusInCompletedCompetition() {
+            Competition completed = Competition.builder().id(1L).name("Test Cup")
+                    .status(CompetitionStatus.COMPLETED).build();
+            TeamRegistration teamRegistration = TeamRegistration.builder()
+                    .id(1L).competition(completed).status(RegistrationStatus.APPROVED).build();
+            AthleteRegistration registration = AthleteRegistration.builder()
+                    .id(10L).status(RegistrationStatus.PENDING).teamRegistration(teamRegistration).build();
+            when(repository.findById(10L)).thenReturn(Optional.of(registration));
+
+            assertThatThrownBy(() -> service.changeStatus(10L, RegistrationStatus.APPROVED))
+                    .isInstanceOf(CompetitionNotEditableException.class);
+        }
+
+        @Test
+        @DisplayName("should block update on CANCELED, REJECTED, or INACTIVE registrations or COMPLETED competitions")
+        void shouldBlockUpdateOnTerminalStatusOrCompletedCompetition() {
+            TeamRegistration activeTeam = aTeamRegistration(aCategory(2L, 18, 40));
+            AthleteRegistration canceled = AthleteRegistration.builder()
+                    .id(10L).teamRegistration(activeTeam).jerseyNumber("10").status(RegistrationStatus.CANCELED).build();
+            when(repository.findById(10L)).thenReturn(Optional.of(canceled));
+
+            assertThatThrownBy(() -> service.update(10L, "99"))
+                    .isInstanceOf(InvalidStatusTransitionException.class);
+
+            Competition completed = Competition.builder().id(1L).name("Test Cup")
+                    .status(CompetitionStatus.COMPLETED).build();
+            TeamRegistration completedTeam = TeamRegistration.builder()
+                    .id(2L).competition(completed).status(RegistrationStatus.APPROVED).build();
+            AthleteRegistration inCompletedComp = AthleteRegistration.builder()
+                    .id(11L).teamRegistration(completedTeam).jerseyNumber("10").status(RegistrationStatus.APPROVED).build();
+            when(repository.findById(11L)).thenReturn(Optional.of(inCompletedComp));
+
+            assertThatThrownBy(() -> service.update(11L, "99"))
+                    .isInstanceOf(CompetitionNotEditableException.class);
+        }
+
+        @Test
+        @DisplayName("should block reactivating INACTIVE athlete when OCCUPY_SLOT count exceeds reduced maxAthletes")
+        void shouldBlockReactivatingInactiveWhenOverMaxAthletes() {
+            Category category = Category.builder()
+                    .id(2L)
+                    .name("Sub-20")
+                    .minAge(18)
+                    .maxAge(40)
+                    .maxAthletes(10)
+                    .competition(Competition.builder().id(1L).name("Test Cup")
+                            .status(CompetitionStatus.REGISTRATION_OPEN).build())
+                    .status(br.gov.quixada.sports.category.CategoryStatus.ACTIVE)
+                    .build();
+            TeamRegistration teamRegistration = aTeamRegistration(category);
+            Athlete athlete = Athlete.builder()
+                    .id(2L)
+                    .fullName("John de Tal")
+                    .birthDate(LocalDate.of(2000, 6, 15))
+                    .status(br.gov.quixada.sports.athlete.AthleteStatus.ACTIVE)
+                    .build();
+            AthleteRegistration registration = AthleteRegistration.builder()
+                    .id(10L).status(RegistrationStatus.INACTIVE)
+                    .teamRegistration(teamRegistration).athlete(athlete).jerseyNumber("10")
+                    .build();
+            when(repository.findById(10L)).thenReturn(Optional.of(registration));
+            when(repository.countByTeamRegistrationIdAndStatusIn(1L, RegistrationStatus.OCCUPY_SLOT))
+                    .thenReturn(11L);
+
+            assertThatThrownBy(() -> service.changeStatus(10L, RegistrationStatus.PENDING))
+                    .isInstanceOf(RosterLimitExceededException.class)
+                    .hasMessage("Team roster has reached the category maximum of 10 athletes");
+        }
+
+        @Test
+        @DisplayName("should translate DataIntegrityViolationException on REJECTED -> PENDING reactivation")
+        void shouldTranslateDuplicateJerseyConstraintOnReactivation() {
+            TeamRegistration teamRegistration = aTeamRegistration(aCategory(2L, 18, 40));
+            Athlete athlete = Athlete.builder()
+                    .id(2L)
+                    .fullName("John de Tal")
+                    .birthDate(LocalDate.of(2000, 6, 15))
+                    .status(br.gov.quixada.sports.athlete.AthleteStatus.ACTIVE)
+                    .build();
+            AthleteRegistration registration = AthleteRegistration.builder()
+                    .id(10L).status(RegistrationStatus.REJECTED)
+                    .teamRegistration(teamRegistration).athlete(athlete).jerseyNumber("10")
+                    .build();
+            when(repository.findById(10L)).thenReturn(Optional.of(registration));
+            when(repository.saveAndFlush(registration))
+                    .thenThrow(new DataIntegrityViolationException("Duplicate entry",
+                            new RuntimeException("Duplicate entry for key 'db_athlete_registration.uk_athlete_registration_jersey_active'")));
+
+            assertThatThrownBy(() -> service.changeStatus(10L, RegistrationStatus.PENDING))
+                    .isInstanceOf(JerseyNumberAlreadyUsedException.class)
+                    .hasMessage("Jersey number already used in this registration");
         }
     }
 

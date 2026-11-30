@@ -369,7 +369,7 @@ class MatchServiceTest {
             var t3 = registration(3L, RegistrationStatus.APPROVED, 10L, "Team C");
 
             when(competitionRepository.findById(1L)).thenReturn(Optional.of(competition));
-            when(categoryRepository.findById(10L)).thenReturn(Optional.of(category));
+            when(categoryRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(category));
             when(repository.existsActiveByCompetitionAndCategory(1L, 10L, MatchStatus.CANCELED)).thenReturn(false);
             when(teamRegistrationRepository.findByCompetitionIdAndCategoryIdAndStatus(
                     1L, 10L, RegistrationStatus.APPROVED))
@@ -397,7 +397,7 @@ class MatchServiceTest {
             var t2 = registration(2L, RegistrationStatus.APPROVED, 10L, "Team B");
 
             when(competitionRepository.findById(1L)).thenReturn(Optional.of(competition));
-            when(categoryRepository.findById(10L)).thenReturn(Optional.of(category));
+            when(categoryRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(category));
             when(repository.existsActiveByCompetitionAndCategory(1L, 10L, MatchStatus.CANCELED)).thenReturn(false);
             when(teamRegistrationRepository.findByCompetitionIdAndCategoryIdAndStatus(
                     1L, 10L, RegistrationStatus.APPROVED))
@@ -431,7 +431,7 @@ class MatchServiceTest {
             var t2 = registration(2L, RegistrationStatus.APPROVED, 10L, "Team B");
 
             when(competitionRepository.findById(1L)).thenReturn(Optional.of(competition));
-            when(categoryRepository.findById(10L)).thenReturn(Optional.of(category));
+            when(categoryRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(category));
             when(repository.existsActiveByCompetitionAndCategory(1L, 10L, MatchStatus.CANCELED)).thenReturn(false);
             when(teamRegistrationRepository.findByCompetitionIdAndCategoryIdAndStatus(
                     1L, 10L, RegistrationStatus.APPROVED))
@@ -454,7 +454,7 @@ class MatchServiceTest {
             var t1 = registration(1L, RegistrationStatus.APPROVED, 10L, "Team A");
 
             when(competitionRepository.findById(1L)).thenReturn(Optional.of(competition));
-            when(categoryRepository.findById(10L)).thenReturn(Optional.of(category));
+            when(categoryRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(category));
             when(repository.existsActiveByCompetitionAndCategory(1L, 10L, MatchStatus.CANCELED)).thenReturn(false);
             when(teamRegistrationRepository.findByCompetitionIdAndCategoryIdAndStatus(
                     1L, 10L, RegistrationStatus.APPROVED))
@@ -475,7 +475,7 @@ class MatchServiceTest {
             var category = Category.builder().id(10L).name("Sub-20").competition(competition).build();
 
             when(competitionRepository.findById(1L)).thenReturn(Optional.of(competition));
-            when(categoryRepository.findById(10L)).thenReturn(Optional.of(category));
+            when(categoryRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(category));
             when(repository.existsActiveByCompetitionAndCategory(1L, 10L, MatchStatus.CANCELED)).thenReturn(true);
 
             assertThatThrownBy(() -> service.generateSchedule(
@@ -511,9 +511,9 @@ class MatchServiceTest {
             var cat2 = Category.builder().id(20L).name("Sub-20").competition(completed).build();
 
             when(competitionRepository.findById(1L)).thenReturn(Optional.of(canceled));
-            when(categoryRepository.findById(10L)).thenReturn(Optional.of(cat1));
+            when(categoryRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(cat1));
             when(competitionRepository.findById(2L)).thenReturn(Optional.of(completed));
-            when(categoryRepository.findById(20L)).thenReturn(Optional.of(cat2));
+            when(categoryRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(cat2));
 
             assertThatThrownBy(() -> service.generateSchedule(
                     1L, 10L, new MatchScheduleGenerateRequest(false, null, null, null)))
@@ -534,7 +534,7 @@ class MatchServiceTest {
             var category = Category.builder().id(10L).name("Sub-20").competition(otherCompetition).build();
 
             when(competitionRepository.findById(1L)).thenReturn(Optional.of(competition));
-            when(categoryRepository.findById(10L)).thenReturn(Optional.of(category));
+            when(categoryRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(category));
 
             assertThatThrownBy(() -> service.generateSchedule(
                     1L, 10L, new MatchScheduleGenerateRequest(false, null, null, null)))
@@ -552,7 +552,7 @@ class MatchServiceTest {
 
             var competition = activeCompetition(1L);
             when(competitionRepository.findById(1L)).thenReturn(Optional.of(competition));
-            when(categoryRepository.findById(404L)).thenReturn(Optional.empty());
+            when(categoryRepository.findByIdForUpdate(404L)).thenReturn(Optional.empty());
             assertThatThrownBy(() -> service.generateSchedule(
                     1L, 404L, new MatchScheduleGenerateRequest(false, null, null, null)))
                     .isInstanceOf(CategoryNotFoundException.class);

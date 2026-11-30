@@ -169,4 +169,17 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
                              @Param("statuses") Collection<MatchStatus> statuses,
                              @Param("canceled") MatchStatus canceled,
                              @Param("canceledAt") LocalDateTime canceledAt);
+
+    @Query("""
+            select (count(p) > 0) from Match p
+            where (p.homeRegistration.competition.id = :competitionId
+                or p.awayRegistration.competition.id = :competitionId)
+              and p.status <> :canceled
+              and p.scheduledAt is not null
+              and (p.scheduledAt < :startDateTime or p.scheduledAt >= :endExclusiveDateTime)
+            """)
+    boolean existsNonCanceledMatchOutsidePeriod(@Param("competitionId") Long competitionId,
+                                                @Param("canceled") MatchStatus canceled,
+                                                @Param("startDateTime") LocalDateTime startDateTime,
+                                                @Param("endExclusiveDateTime") LocalDateTime endExclusiveDateTime);
 }

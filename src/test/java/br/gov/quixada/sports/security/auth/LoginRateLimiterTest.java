@@ -166,6 +166,35 @@ class LoginRateLimiterTest {
         assertThat(allowed.get()).isEqualTo(10);
     }
 
+    @Test
+    @DisplayName("should keep IP bucket bounded even when logins succeed and return pair attempts")
+    void shouldNotRefundIpBucketOnSuccess() {
+        var limiter = limiter(2, 5);
+
+        assertThat(limiter.attempt(IP, EMAIL)).isEmpty();
+        limiter.returnAttempt(IP, EMAIL);
+        assertThat(limiter.attempt(IP, EMAIL)).isEmpty();
+        limiter.returnAttempt(IP, EMAIL);
+
+        assertThat(limiter.attempt(IP, EMAIL)).isPresent();
+    }
+
+    @Test
+    @DisplayName("should enforce independent per-IP limits for register and refresh")
+    void shouldEnforceRegisterAndRefreshPerIpLimits() {
+        var limiter = limiter(2, 5);
+
+        assertThat(limiter.attemptRegister(IP)).isEmpty();
+        assertThat(limiter.attemptRegister(IP)).isEmpty();
+        assertThat(limiter.attemptRegister(IP)).isPresent();
+
+        assertThat(limiter.attemptRefresh(IP)).isEmpty();
+        assertThat(limiter.attemptRefresh(IP)).isEmpty();
+        assertThat(limiter.attemptRefresh(IP)).isPresent();
+
+        assertThat(limiter.attempt(IP, EMAIL)).isEmpty();
+    }
+
     private LoginRateLimiter limiter(long maxPerIp, long maxPerIpEmail) {
         var properties = new LoginRateLimitProperties(maxPerIp, maxPerIpEmail, WINDOW, 1000);
         return new LoginRateLimiter(properties, new ClockTimeMeter(clock));

@@ -1,9 +1,13 @@
 package br.gov.quixada.sports.registration;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
@@ -45,4 +49,14 @@ public interface TeamRegistrationRepository extends JpaRepository<TeamRegistrati
     @Override
     @EntityGraph(attributePaths = {"competition", "category", "team"})
     Optional<TeamRegistration> findById(Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select tr from TeamRegistration tr
+            left join fetch tr.competition
+            left join fetch tr.category
+            left join fetch tr.team
+            where tr.id = :id
+            """)
+    Optional<TeamRegistration> findByIdForUpdate(@Param("id") Long id);
 }

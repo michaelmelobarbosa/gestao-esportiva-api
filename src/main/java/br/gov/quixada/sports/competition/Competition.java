@@ -122,6 +122,7 @@ public class Competition {
         }
         validatePeriod(registrationStartDate, registrationEndDate);
         validatePeriod(startDate, endDate);
+        validateRegistrationBeforeCompetition(registrationEndDate, startDate);
         this.name = name;
         this.year = year;
         this.registrationStartDate = registrationStartDate;
@@ -133,6 +134,7 @@ public class Competition {
     public void validate() {
         validatePeriod(this.registrationStartDate, this.registrationEndDate);
         validatePeriod(this.startDate, this.endDate);
+        validateRegistrationBeforeCompetition(this.registrationEndDate, this.startDate);
     }
 
     void setModality(Modality modality) {
@@ -150,6 +152,12 @@ public class Competition {
     private void validatePeriod(LocalDate startDate, LocalDate endDate) {
         if (startDate != null && endDate != null && !endDate.isAfter(startDate)) {
             throw new InvalidPeriodException("End date must be after the start date");
+        }
+    }
+
+    private void validateRegistrationBeforeCompetition(LocalDate registrationEndDate, LocalDate startDate) {
+        if (registrationEndDate != null && startDate != null && !registrationEndDate.isBefore(startDate)) {
+            throw new InvalidPeriodException("Registration end date must be before competition start date");
         }
     }
 }

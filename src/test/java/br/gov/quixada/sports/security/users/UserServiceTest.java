@@ -161,6 +161,22 @@ class UserServiceTest {
         }
 
         @Test
+        @DisplayName("should increment tokenVersion and revoke refresh tokens when email changes")
+        void shouldRevokeSessionsWhenEmailChanges() {
+            var actor = user(1L, UserRole.SUPERADMIN, UserStatus.ACTIVE);
+            var target = user(2L, UserRole.USER, UserStatus.ACTIVE);
+            when(repository.findById(2L)).thenReturn(Optional.of(target));
+            when(repository.existsByEmail("new-email@example.com")).thenReturn(false);
+            when(repository.saveAndFlush(target)).thenReturn(target);
+
+            var request = updateRequest("new-email@example.com", null, UserRole.USER);
+            var saved = service.update(actor, 2L, request);
+
+            assertThat(saved.getTokenVersion()).isEqualTo(1);
+            verify(refreshTokenService).revokeAllForUser(saved);
+        }
+
+        @Test
         @DisplayName("should prohibit changing your own role")
         void shouldProhibitChangingOwnRole() {
             var actor = user(1L, UserRole.SUPERADMIN, UserStatus.ACTIVE);

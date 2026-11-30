@@ -83,6 +83,7 @@ public class UserService {
 
         boolean passwordChanged = request.password() != null && !request.password().isBlank();
         boolean roleChanged = user.getRole() != request.role();
+        boolean emailChanged = !user.getEmail().equalsIgnoreCase(request.email());
         var changes = describeChanges(user, request);
         user.setUsername(request.username());
         user.setEmail(request.email());
@@ -91,12 +92,12 @@ public class UserService {
         if (passwordChanged) {
             user.setPassword(passwordEncoder.encode(request.password()));
         }
-        if (passwordChanged || roleChanged) {
+        if (passwordChanged || roleChanged || emailChanged) {
             user.incrementTokenVersion();
         }
 
         var saved = saveTranslatingDuplicate(user);
-        if (passwordChanged || roleChanged) {
+        if (passwordChanged || roleChanged || emailChanged) {
             refreshTokenService.revokeAllForUser(saved);
         }
         auditService.record(actor, saved, UserAuditAction.UPDATE, changes);

@@ -66,10 +66,10 @@ class CompetitionServiceTest {
         return Competition.builder()
                 .name("Test Cup")
                 .year(2026)
-                .registrationStartDate(LocalDate.of(2025, 11, 1))
-                .registrationEndDate(LocalDate.of(2025, 12, 1))
-                .startDate(LocalDate.of(2026, 1, 1))
-                .endDate(LocalDate.of(2026, 1, 31))
+                .registrationStartDate(LocalDate.of(2026, 7, 1))
+                .registrationEndDate(LocalDate.of(2026, 7, 31))
+                .startDate(LocalDate.of(2026, 8, 1))
+                .endDate(LocalDate.of(2026, 8, 31))
                 .status(status)
                 .build();
     }
@@ -226,6 +226,26 @@ class CompetitionServiceTest {
                     .isInstanceOf(CompetitionNotFoundException.class)
                     .hasMessage("Competition not found");
         }
+
+        @Test
+        @DisplayName("should forbid canceling a COMPLETED competition")
+        void shouldForbidCancelingCompletedCompetition() {
+            Competition finished = Competition.builder()
+                    .id(1L)
+                    .name("Past Cup")
+                    .year(2026)
+                    .registrationStartDate(LocalDate.of(2025, 11, 1))
+                    .registrationEndDate(LocalDate.of(2025, 12, 1))
+                    .startDate(LocalDate.of(2026, 1, 1))
+                    .endDate(LocalDate.of(2026, 1, 31))
+                    .status(CompetitionStatus.IN_PROGRESS)
+                    .build();
+            when(repository.findById(1L)).thenReturn(Optional.of(finished));
+
+            assertThatThrownBy(() -> service.changeStatus(1L, CompetitionStatus.CANCELED))
+                    .isInstanceOf(CompetitionStatusTransitionException.class)
+                    .hasMessage("A completed competition cannot be canceled");
+        }
     }
 
     @Nested
@@ -262,7 +282,15 @@ class CompetitionServiceTest {
         @Test
         @DisplayName("should throw CompetitionNotEditableException when COMPLETED")
         void shouldThrowNotEditableWhenCompleted() {
-            Competition existing = aCompetition(CompetitionStatus.COMPLETED);
+            Competition existing = Competition.builder()
+                    .name("Past Cup")
+                    .year(2026)
+                    .registrationStartDate(LocalDate.of(2025, 11, 1))
+                    .registrationEndDate(LocalDate.of(2025, 12, 1))
+                    .startDate(LocalDate.of(2026, 1, 1))
+                    .endDate(LocalDate.of(2026, 1, 31))
+                    .status(CompetitionStatus.COMPLETED)
+                    .build();
             when(repository.findById(1L)).thenReturn(Optional.of(existing));
 
             assertThatThrownBy(() -> service.update(1L, newData()))
@@ -305,6 +333,58 @@ class CompetitionServiceTest {
                     .isInstanceOf(CompetitionNotFoundException.class)
                     .hasMessage("Competition not found");
         }
+
+        @Test
+        @DisplayName("should throw InvalidPeriodException when registrationEndDate is not before startDate")
+        void shouldThrowInvalidPeriodWhenRegistrationOverlapsStartDate() {
+            Competition existing = aCompetition(CompetitionStatus.PLANNING);
+            when(repository.findById(1L)).thenReturn(Optional.of(existing));
+            Competition overlapping = Competition.builder()
+                    .name("Copa Nova")
+                    .year(2027)
+                    .registrationStartDate(LocalDate.of(2027, 1, 1))
+                    .registrationEndDate(LocalDate.of(2027, 2, 1))
+                    .startDate(LocalDate.of(2027, 2, 1))
+                    .endDate(LocalDate.of(2027, 2, 28))
+                    .build();
+
+            assertThatThrownBy(() -> service.update(1L, overlapping))
+                    .isInstanceOf(InvalidPeriodException.class)
+                    .hasMessage("Registration end date must be before competition start date");
+        }
+
+        @Test
+        @DisplayName("should sync status before update so logically COMPLETED competition cannot be resurrected")
+        void shouldBlockUpdateWhenPersistedStatusIsStaleAndCompetitionAlreadyEnded() {
+            Competition staleCompleted = Competition.builder()
+                    .id(1L)
+                    .name("Old Cup")
+                    .year(2026)
+                    .registrationStartDate(LocalDate.of(2025, 11, 1))
+                    .registrationEndDate(LocalDate.of(2025, 12, 1))
+                    .startDate(LocalDate.of(2026, 1, 1))
+                    .endDate(LocalDate.of(2026, 1, 31))
+                    .status(CompetitionStatus.IN_PROGRESS)
+                    .build();
+            when(repository.findById(1L)).thenReturn(Optional.of(staleCompleted));
+
+            assertThatThrownBy(() -> service.update(1L, newData()))
+                    .isInstanceOf(CompetitionNotEditableException.class)
+                    .hasMessage("A completed or canceled competition cannot be edited");
+        }
+
+        @Test
+        @DisplayName("should block update when scheduled matches fall outside the new competition period")
+        void shouldBlockUpdateWhenScheduledMatchesFallOutsidePeriod() {
+            Competition existing = aCompetition(CompetitionStatus.PLANNING);
+            when(repository.findById(1L)).thenReturn(Optional.of(existing));
+            when(matchService.hasScheduledMatchOutsidePeriod(
+                    1L, LocalDate.of(2027, 2, 1), LocalDate.of(2027, 2, 28))).thenReturn(true);
+
+            assertThatThrownBy(() -> service.update(1L, newData()))
+                    .isInstanceOf(InvalidPeriodException.class)
+                    .hasMessage("Cannot update competition dates because scheduled matches fall outside the new period");
+        }
     }
 
     @Nested
@@ -328,11 +408,36 @@ class CompetitionServiceTest {
             Modality modality = aModality();
             when(modalityRepository.findById(1L)).thenReturn(Optional.of(modality));
             when(repository.save(any(Competition.class))).thenAnswer(invocation -> invocation.getArgument(0));
-            Competition competition = aCompetition(CompetitionStatus.PLANNING);
+            Competition competition = Competition.builder()
+                    .name("Past Cup")
+                    .year(2026)
+                    .registrationStartDate(LocalDate.of(2025, 11, 1))
+                    .registrationEndDate(LocalDate.of(2025, 12, 1))
+                    .startDate(LocalDate.of(2026, 1, 1))
+                    .endDate(LocalDate.of(2026, 1, 31))
+                    .status(CompetitionStatus.PLANNING)
+                    .build();
 
             Competition saved = service.save(competition, 1L);
 
             assertThat(saved.getStatus()).isEqualTo(CompetitionStatus.COMPLETED);
+        }
+
+        @Test
+        @DisplayName("should reject creating competition when registrationEndDate is not before startDate")
+        void shouldRejectRegistrationEndNotBeforeStartDateOnCreate() {
+            Competition overlapping = Competition.builder()
+                    .name("Test Cup")
+                    .year(2026)
+                    .registrationStartDate(LocalDate.of(2026, 7, 1))
+                    .registrationEndDate(LocalDate.of(2026, 8, 5))
+                    .startDate(LocalDate.of(2026, 8, 1))
+                    .endDate(LocalDate.of(2026, 8, 31))
+                    .build();
+
+            assertThatThrownBy(() -> service.save(overlapping, 1L))
+                    .isInstanceOf(InvalidPeriodException.class)
+                    .hasMessage("Registration end date must be before competition start date");
         }
     }
 

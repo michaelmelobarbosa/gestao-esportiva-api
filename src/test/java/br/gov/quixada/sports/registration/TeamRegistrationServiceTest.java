@@ -22,6 +22,7 @@ import br.gov.quixada.sports.category.exception.CategoryNotFoundException;
 import br.gov.quixada.sports.competition.Competition;
 import br.gov.quixada.sports.competition.CompetitionRepository;
 import br.gov.quixada.sports.competition.CompetitionStatus;
+import br.gov.quixada.sports.competition.exception.CompetitionNotEditableException;
 import br.gov.quixada.sports.competition.exception.CompetitionNotFoundException;
 import br.gov.quixada.sports.team.Team;
 import br.gov.quixada.sports.team.TeamRepository;
@@ -183,7 +184,7 @@ class TeamRegistrationServiceTest {
             when(competitionRepository.findById(1L)).thenReturn(Optional.of(competition));
             when(categoryRepository.findById(2L)).thenReturn(Optional.of(category));
             when(teamRepository.findById(3L)).thenReturn(Optional.of(team));
-            when(repository.save(any(TeamRegistration.class))).thenAnswer(invocation -> invocation.getArgument(0));
+            when(repository.saveAndFlush(any(TeamRegistration.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
             TeamRegistration registration = TeamRegistration.builder().build();
             TeamRegistration saved = service.save(registration, 1L, 2L, 3L);
@@ -193,7 +194,7 @@ class TeamRegistrationServiceTest {
             assertThat(saved.getCategory()).isSameAs(category);
             assertThat(saved.getTeam()).isSameAs(team);
             assertThat(saved.getStatus()).isEqualTo(RegistrationStatus.PENDING);
-            verify(repository).save(registration);
+            verify(repository).saveAndFlush(registration);
         }
 
         @Test
@@ -594,6 +595,63 @@ class TeamRegistrationServiceTest {
 
             assertThatThrownBy(() -> service.save(TeamRegistration.builder().build(), 1L, 2L, 3L))
                     .isInstanceOf(br.gov.quixada.sports.category.exception.InactiveCategoryException.class);
+        }
+
+        @Test
+        @DisplayName("should cascade REJECTED to PENDING and INACTIVE athletes without touching CANCELED athletes")
+        void shouldCascadeRejectedToSlotOccupyingAthletes() {
+            TeamRegistration registration = fullRegistration(RegistrationStatus.PENDING,
+                    CompetitionStatus.REGISTRATION_OPEN, CategoryStatus.ACTIVE, TeamStatus.ACTIVE);
+            AthleteRegistration pendingAthlete = AthleteRegistration.builder()
+                    .id(10L).status(RegistrationStatus.PENDING).build();
+            AthleteRegistration inactiveAthlete = AthleteRegistration.builder()
+                    .id(11L).status(RegistrationStatus.INACTIVE).build();
+            AthleteRegistration canceledAthlete = AthleteRegistration.builder()
+                    .id(12L).status(RegistrationStatus.CANCELED).build();
+            when(repository.findById(1L)).thenReturn(Optional.of(registration));
+            when(athleteRegistrationRepository.findByTeamRegistrationId(1L))
+                    .thenReturn(List.of(pendingAthlete, inactiveAthlete, canceledAthlete));
+
+            service.changeStatus(1L, RegistrationStatus.REJECTED);
+
+            assertThat(registration.getStatus()).isEqualTo(RegistrationStatus.REJECTED);
+            assertThat(pendingAthlete.getStatus()).isEqualTo(RegistrationStatus.REJECTED);
+            assertThat(inactiveAthlete.getStatus()).isEqualTo(RegistrationStatus.REJECTED);
+            assertThat(canceledAthlete.getStatus()).isEqualTo(RegistrationStatus.CANCELED);
+            verify(matchService, never()).cancelByRegistration(1L);
+        }
+
+        @Test
+        @DisplayName("should allow INACTIVE team registration to be canceled directly")
+        void shouldCancelInactiveTeamRegistration() {
+            TeamRegistration registration = fullRegistration(RegistrationStatus.INACTIVE,
+                    CompetitionStatus.REGISTRATION_CLOSED, CategoryStatus.ACTIVE, TeamStatus.ACTIVE);
+            AthleteRegistration inactiveAthlete = AthleteRegistration.builder()
+                    .id(10L).status(RegistrationStatus.INACTIVE).build();
+            when(repository.findById(1L)).thenReturn(Optional.of(registration));
+            when(athleteRegistrationRepository.findByTeamRegistrationId(1L)).thenReturn(List.of(inactiveAthlete));
+
+            service.changeStatus(1L, RegistrationStatus.CANCELED);
+
+            assertThat(registration.getStatus()).isEqualTo(RegistrationStatus.CANCELED);
+            assertThat(inactiveAthlete.getStatus()).isEqualTo(RegistrationStatus.CANCELED);
+            verify(matchService).cancelByRegistration(1L);
+        }
+
+        @Test
+        @DisplayName("should block status changes when competition is COMPLETED or CANCELED")
+        void shouldBlockStatusChangesInCompletedOrCanceledCompetition() {
+            TeamRegistration completedReg = fullRegistration(RegistrationStatus.PENDING,
+                    CompetitionStatus.COMPLETED, CategoryStatus.ACTIVE, TeamStatus.ACTIVE);
+            TeamRegistration canceledReg = fullRegistration(RegistrationStatus.APPROVED,
+                    CompetitionStatus.CANCELED, CategoryStatus.ACTIVE, TeamStatus.ACTIVE);
+            when(repository.findById(1L)).thenReturn(Optional.of(completedReg));
+            when(repository.findById(2L)).thenReturn(Optional.of(canceledReg));
+
+            assertThatThrownBy(() -> service.changeStatus(1L, RegistrationStatus.APPROVED))
+                    .isInstanceOf(CompetitionNotEditableException.class);
+            assertThatThrownBy(() -> service.changeStatus(2L, RegistrationStatus.CANCELED))
+                    .isInstanceOf(CompetitionNotEditableException.class);
         }
     }
 
