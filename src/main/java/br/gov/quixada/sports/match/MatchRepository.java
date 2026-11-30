@@ -147,7 +147,7 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
                                                  @Param("categoryId") Long categoryId,
                                                  @Param("canceled") MatchStatus canceled);
 
-    @Modifying(clearAutomatically = true)
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update Match p set p.status = :canceled, p.canceledAt = :canceledAt
             where p.status in :statuses
@@ -159,7 +159,7 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
                               @Param("canceled") MatchStatus canceled,
                               @Param("canceledAt") LocalDateTime canceledAt);
 
-    @Modifying(clearAutomatically = true)
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update Match p set p.status = :canceled, p.canceledAt = :canceledAt
             where p.status in :statuses

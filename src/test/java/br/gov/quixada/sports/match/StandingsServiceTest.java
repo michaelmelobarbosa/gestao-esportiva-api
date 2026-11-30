@@ -4,8 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.Random;
+
+import br.gov.quixada.sports.match.dto.StandingsResponse;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -180,5 +185,184 @@ class StandingsServiceTest {
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.calculate(1L, 10L))
                 .isInstanceOf(br.gov.quixada.sports.registration.exception.InvalidRegistrationException.class);
+    }
+
+    @Test
+    @DisplayName("should break 2-way tie using head-to-head result")
+    void shouldBreakTwoWayTieUsingHeadToHead() {
+        var alpha = registration(1L, "Alpha");
+        var beta = registration(2L, "Beta");
+        var gamma = registration(3L, "Gamma");
+        var delta = registration(4L, "Delta");
+
+        // Alpha and Beta both finish with 3 pts, 1W, 0 GD, 2 GF; Beta beat Alpha 1-0
+        when(repository.findByCompetitionAndCategory(1L, 10L)).thenReturn(List.of(
+                match(1L, beta, alpha, 1, 0, MatchStatus.COMPLETED),
+                match(2L, alpha, gamma, 2, 1, MatchStatus.COMPLETED),
+                match(3L, delta, beta, 2, 1, MatchStatus.COMPLETED)
+        ));
+
+        var standings = service.calculate(1L, 10L);
+
+        assertThat(standings).extracting(StandingsResponse::teamName)
+                .containsSubsequence("Beta", "Alpha");
+    }
+
+    @Test
+    @DisplayName("should resolve 3-way head-to-head cycle deterministically regardless of input order")
+    void shouldResolveThreeWayCycleDeterministically() {
+        var a = registration(1L, "Team A");
+        var b = registration(2L, "Team B");
+        var c = registration(3L, "Team C");
+
+        List<Match> matches = List.of(
+                match(1L, a, b, 1, 0, MatchStatus.COMPLETED),
+                match(2L, b, c, 1, 0, MatchStatus.COMPLETED),
+                match(3L, c, a, 1, 0, MatchStatus.COMPLETED)
+        );
+        when(teamRegistrationRepository.findByCompetitionIdAndCategoryIdAndStatus(
+                1L, 10L, RegistrationStatus.APPROVED)).thenReturn(List.of(c, b, a));
+        when(repository.findByCompetitionAndCategory(1L, 10L)).thenReturn(matches);
+
+        var reversedInputOrder = service.calculate(1L, 10L);
+
+        when(teamRegistrationRepository.findByCompetitionIdAndCategoryIdAndStatus(
+                1L, 10L, RegistrationStatus.APPROVED)).thenReturn(List.of(a, b, c));
+
+        var naturalInputOrder = service.calculate(1L, 10L);
+
+        assertThat(reversedInputOrder).extracting(StandingsResponse::teamName)
+                .containsExactly("Team A", "Team B", "Team C");
+        assertThat(naturalInputOrder).extracting(StandingsResponse::teamName)
+                .containsExactly("Team A", "Team B", "Team C");
+    }
+
+    @Test
+    @DisplayName("should resolve 4-way tie via mini-table and recursive 2-way tiebreak")
+    void shouldResolveMultiTeamTieViaMiniTableAndRecursiveTiebreak() {
+        var a = registration(1L, "Alpha");
+        var b = registration(2L, "Beta");
+        var c = registration(3L, "Charlie");
+        var d = registration(4L, "Delta");
+        var f1 = registration(5L, "Filler1");
+        var f2 = registration(6L, "Filler2");
+        var f3 = registration(7L, "Filler3");
+
+        // Overall for Alpha, Beta, Charlie, Delta: all 10 pts, 3W, +3 GD, 6 GF.
+        // Mini-table among {Alpha, Beta, Charlie, Delta}:
+        //   Charlie: 7 pts (+3 GD, 4 GF) -> 1st
+        //   Alpha:   4 pts (0 GD, 2 GF)  -> tied with Beta in mini-table, beats Beta 1-0 recursively -> 2nd
+        //   Beta:    4 pts (0 GD, 2 GF)  -> 3rd
+        //   Delta:   1 pt  (-3 GD, 1 GF) -> 4th
+        when(repository.findByCompetitionAndCategory(1L, 10L)).thenReturn(List.of(
+                match(1L, c, d, 2, 0, MatchStatus.COMPLETED),
+                match(2L, c, a, 1, 0, MatchStatus.COMPLETED),
+                match(3L, c, b, 1, 1, MatchStatus.COMPLETED),
+                match(4L, a, b, 1, 0, MatchStatus.COMPLETED),
+                match(5L, a, d, 1, 1, MatchStatus.COMPLETED),
+                match(6L, b, d, 1, 0, MatchStatus.COMPLETED),
+                match(7L, c, f1, 2, 0, MatchStatus.COMPLETED),
+                match(8L, f2, c, 1, 0, MatchStatus.COMPLETED),
+                match(9L, f3, c, 1, 0, MatchStatus.COMPLETED),
+                match(10L, a, f1, 2, 0, MatchStatus.COMPLETED),
+                match(11L, a, f2, 2, 0, MatchStatus.COMPLETED),
+                match(12L, f3, a, 1, 0, MatchStatus.COMPLETED),
+                match(13L, b, f1, 2, 0, MatchStatus.COMPLETED),
+                match(14L, b, f2, 2, 0, MatchStatus.COMPLETED),
+                match(15L, f3, b, 1, 0, MatchStatus.COMPLETED),
+                match(16L, d, f1, 2, 0, MatchStatus.COMPLETED),
+                match(17L, d, f2, 2, 0, MatchStatus.COMPLETED),
+                match(18L, d, f3, 1, 0, MatchStatus.COMPLETED)
+        ));
+
+        var standings = service.calculate(1L, 10L);
+
+        assertThat(standings).extracting(StandingsResponse::teamName)
+                .startsWith("Charlie", "Alpha", "Beta", "Delta");
+    }
+
+    @Test
+    @DisplayName("should handle partial non-cyclic head-to-head ties transitively")
+    void shouldHandlePartialNonCyclicHeadToHeadTransitively() {
+        var zeta = registration(1L, "Zeta");
+        var alpha = registration(2L, "Alpha");
+        var beta = registration(3L, "Beta");
+        var f1 = registration(4L, "Filler1");
+        var f2 = registration(5L, "Filler2");
+
+        // Zeta, Alpha, Beta all finish with 3 pts, 1W, 0 GD, 1 GF:
+        // Zeta beats Alpha 1-0, Alpha beats F1 1-0, F2 beats Zeta 1-0, Beta beats F1 1-0, F2 beats Beta 1-0.
+        when(repository.findByCompetitionAndCategory(1L, 10L)).thenReturn(List.of(
+                match(1L, zeta, alpha, 1, 0, MatchStatus.COMPLETED),
+                match(2L, alpha, f1, 1, 0, MatchStatus.COMPLETED),
+                match(3L, f2, zeta, 1, 0, MatchStatus.COMPLETED),
+                match(4L, beta, f1, 1, 0, MatchStatus.COMPLETED),
+                match(5L, f2, beta, 1, 0, MatchStatus.COMPLETED)
+        ));
+
+        var standings = service.calculate(1L, 10L);
+
+        // Overall 3 pts, 1W, 0 GD, 1 GF: F2 (6 pts) > Zeta (H2H 3 pts) > Beta (H2H 0 pts, 0 GD) > Alpha (H2H 0 pts, -1 GD) > F1 (0 pts)
+        assertThat(standings).extracting(StandingsResponse::teamName)
+                .containsExactly("Filler2", "Zeta", "Beta", "Alpha", "Filler1");
+    }
+
+    @Test
+    @DisplayName("should sort 40+ teams with multiple 3-way cycles without TimSort contract failure")
+    void shouldSortLargeFieldWithMultipleCyclesWithoutTimSortError() {
+        List<TeamRegistration> regs = new ArrayList<>();
+        for (int i = 1; i <= 42; i++) {
+            regs.add(registration((long) i, String.format("Team %02d", i)));
+        }
+
+        List<Match> matches = new ArrayList<>();
+        long matchId = 1L;
+        // 14 disjoint 3-way H2H cycles -> all 42 teams have 3 pts, 1W, 0 GD, 1 GF
+        for (int i = 0; i < 42; i += 3) {
+            var t1 = regs.get(i);
+            var t2 = regs.get(i + 1);
+            var t3 = regs.get(i + 2);
+            matches.add(match(matchId++, t1, t2, 1, 0, MatchStatus.COMPLETED));
+            matches.add(match(matchId++, t2, t3, 1, 0, MatchStatus.COMPLETED));
+            matches.add(match(matchId++, t3, t1, 1, 0, MatchStatus.COMPLETED));
+        }
+
+        List<TeamRegistration> shuffled = new ArrayList<>(regs);
+        Collections.shuffle(shuffled, new Random(42L));
+
+        when(teamRegistrationRepository.findByCompetitionIdAndCategoryIdAndStatus(
+                1L, 10L, RegistrationStatus.APPROVED)).thenReturn(shuffled);
+        when(repository.findByCompetitionAndCategory(1L, 10L)).thenReturn(matches);
+
+        var standings = service.calculate(1L, 10L);
+
+        assertThat(standings).hasSize(42);
+        for (int i = 0; i < 42; i++) {
+            assertThat(standings.get(i).position()).isEqualTo(i + 1);
+        }
+
+        // Order must match natural registration input order identically
+        when(teamRegistrationRepository.findByCompetitionIdAndCategoryIdAndStatus(
+                1L, 10L, RegistrationStatus.APPROVED)).thenReturn(regs);
+        var naturalStandings = service.calculate(1L, 10L);
+        assertThat(standings).extracting(StandingsResponse::teamRegistrationId)
+                .containsExactlyElementsOf(naturalStandings.stream().map(StandingsResponse::teamRegistrationId).toList());
+    }
+
+    @Test
+    @DisplayName("should sort Portuguese accented team names alphabetically")
+    void shouldSortPortugueseAccentedNamesAlphabetically() {
+        var zebra = registration(1L, "Zebra");
+        var aguia = registration(2L, "Águia");
+        var bola = registration(3L, "Bola");
+
+        when(teamRegistrationRepository.findByCompetitionIdAndCategoryIdAndStatus(
+                1L, 10L, RegistrationStatus.APPROVED)).thenReturn(List.of(zebra, aguia, bola));
+        when(repository.findByCompetitionAndCategory(1L, 10L)).thenReturn(List.of());
+
+        var standings = service.calculate(1L, 10L);
+
+        assertThat(standings).extracting(StandingsResponse::teamName)
+                .containsExactly("Águia", "Bola", "Zebra");
     }
 }

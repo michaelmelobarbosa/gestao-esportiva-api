@@ -16,7 +16,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.validation.beanvalidation.MethodValidationInterceptor;
 import org.springframework.web.accept.DefaultApiVersionStrategy;
 import org.springframework.web.accept.PathApiVersionResolver;
-import org.springframework.web.accept.SemanticApiVersionParser;
 
 /**
  * Shared infrastructure for the controller tests: standalone MockMvc with the
@@ -65,9 +64,9 @@ public final class ControllerTestSupport {
     public static DefaultApiVersionStrategy apiVersionStrategy() {
         var strategy = new DefaultApiVersionStrategy(
                 List.of(new PathApiVersionResolver(0, ApiVersioningConfig.versionedPath())),
-                new SemanticApiVersionParser(),
+                ApiVersioningConfig.versionParser(),
                 false,
-                ApiVersioningConfig.CURRENT_VERSION,
+                null,
                 true,
                 null,
                 null);
