@@ -1,5 +1,6 @@
 package br.gov.quixada.sports.security.users;
 
+import br.gov.quixada.sports.common.error.InvalidSortPropertyException;
 import br.gov.quixada.sports.security.users.exception.InvalidAuditQueryException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -12,9 +13,13 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 @Service
 public class UserAuditService {
+
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
+            "id", "occurredAt", "actorId", "actorEmail", "action", "targetId", "targetEmail");
 
     private final UserAuditRepository repository;
     private final Clock clock;
@@ -68,6 +73,13 @@ public class UserAuditService {
     public Page<UserAudit> findAll(String actorEmail, String targetEmail, UserAuditAction action, LocalDateTime from, LocalDateTime to, Pageable pageable) {
         if (from != null && to != null && from.isAfter(to)) {
             throw new InvalidAuditQueryException("Start date cannot be after end date");
+        }
+        if (pageable != null) {
+            for (Sort.Order order : pageable.getSort()) {
+                if (!ALLOWED_SORT_FIELDS.contains(order.getProperty())) {
+                    throw new InvalidSortPropertyException("Invalid sort property: " + order.getProperty());
+                }
+            }
         }
         return repository.findAll(UserAuditSpecifications.withFilters(actorEmail, targetEmail, action, from, to), pageable);
     }

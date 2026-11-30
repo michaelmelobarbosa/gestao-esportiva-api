@@ -2,7 +2,9 @@ package br.gov.quixada.sports.match;
 
 import br.gov.quixada.sports.category.Category;
 import br.gov.quixada.sports.category.CategoryRepository;
+import br.gov.quixada.sports.category.CategoryStatus;
 import br.gov.quixada.sports.category.exception.CategoryNotFoundException;
+import br.gov.quixada.sports.category.exception.InactiveCategoryException;
 import br.gov.quixada.sports.competition.Competition;
 import br.gov.quixada.sports.competition.CompetitionRepository;
 import br.gov.quixada.sports.competition.CompetitionStatus;
@@ -27,6 +29,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -91,6 +94,20 @@ public class MatchService {
         var away = findRegistration(request.awayRegistrationId());
         validateMatchData(request.round(), request.scheduledAt(), home, away, id);
 
+        if (match.getHomeRegistration() != null
+                && match.getHomeRegistration().getCompetition() != null
+                && match.getHomeRegistration().getCategory() != null) {
+            Long existingCompId = match.getHomeRegistration().getCompetition().getId();
+            Long existingCatId = match.getHomeRegistration().getCategory().getId();
+            if (!home.getCompetition().getId().equals(existingCompId)
+                    || !home.getCategory().getId().equals(existingCatId)) {
+                throw new InvalidMatchException("Cannot move a match to another competition or category");
+            }
+        }
+        if (home.getCompetition().calculateStatus(LocalDate.now(clock)) == CompetitionStatus.CANCELED) {
+            throw new CompetitionNotEditableException("Cannot edit a match in a canceled competition");
+        }
+
         match.updateDetails(request.round(), request.scheduledAt(), request.venue(), home, away);
         return match;
     }
@@ -99,12 +116,15 @@ public class MatchService {
     public Match changeStatus(Long id, MatchStatus status) {
         var match = findByIdOrThrowNotFound(id);
 
-        if (status == MatchStatus.COMPLETED) {
-            throw new InvalidMatchException("Use the result endpoint to finish the match");
-        }
         if (!match.getStatus().canTransitionTo(status)) {
             throw new MatchStatusTransitionException(
                     "Invalid status transition: " + match.getStatus() + " -> " + status);
+        }
+        if (match.getStatus() == status) {
+            return match;
+        }
+        if (status == MatchStatus.COMPLETED) {
+            throw new InvalidMatchException("Use the result endpoint to finish the match");
         }
         if (status == MatchStatus.IN_PROGRESS && match.getScheduledAt() == null) {
             throw new InvalidMatchException("Match must have a scheduled date and time before starting");
@@ -129,6 +149,9 @@ public class MatchService {
         if (competitionStatus == CompetitionStatus.CANCELED || competitionStatus == CompetitionStatus.COMPLETED) {
             throw new CompetitionNotEditableException(
                     "A canceled or completed competition does not allow generating matches");
+        }
+        if (category.getStatus() != null && category.getStatus() != CategoryStatus.ACTIVE) {
+            throw new InactiveCategoryException("Category is inactive and cannot generate matches");
         }
 
         if (repository.existsActiveByCompetitionAndCategory(competitionId, categoryId, MatchStatus.CANCELED)) {
@@ -156,7 +179,12 @@ public class MatchService {
         for (RoundRobinScheduler.ScheduledPairing pairing : pairings) {
             LocalDateTime matchTime = null;
             if (firstRoundAt != null) {
-                matchTime = firstRoundAt.plusDays((long) (pairing.round() - 1) * daysStep);
+                try {
+                    long offsetDays = Math.multiplyExact((long) (pairing.round() - 1), (long) daysStep);
+                    matchTime = firstRoundAt.plusDays(offsetDays);
+                } catch (DateTimeException | ArithmeticException ex) {
+                    throw new InvalidMatchException("Generated schedule exceeds the competition period");
+                }
                 LocalDate matchDate = matchTime.toLocalDate();
                 if (matchDate.isBefore(competition.getStartDate()) || matchDate.isAfter(competition.getEndDate())) {
                     throw new InvalidMatchException("Generated schedule exceeds the competition period");

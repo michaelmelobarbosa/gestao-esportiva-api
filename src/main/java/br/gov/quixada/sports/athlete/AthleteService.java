@@ -32,6 +32,9 @@ public class AthleteService {
         }
 
         var normalizedName = FullNameUtils.normalize(name);
+        if (normalizedName.isEmpty()) {
+            return Page.empty(pageable);
+        }
         return status == null
                 ? repository.findByNormalizedFullNameStartingWith(normalizedName, pageable)
                 : repository.findByNormalizedFullNameStartingWithAndStatus(normalizedName, status, pageable);
@@ -55,12 +58,17 @@ public class AthleteService {
         athlete.setNormalizedFullName(athlete.getFullName());
         athlete.setStatus(AthleteStatus.ACTIVE);
 
+        if (repository.existsByCpf(athlete.getCpf())) {
+            throw new CpfAlreadyRegisteredException("CPF already registered");
+        }
+
         try {
             return repository.save(athlete);
         } catch (DataIntegrityViolationException e) {
-            // MySQL error 1062 = duplicate entry (unique CPF constraint)
+            // MySQL error 1062 / H2 23505 = duplicate entry (unique CPF constraint)
             Throwable cause = e.getMostSpecificCause();
-            if (cause instanceof SQLIntegrityConstraintViolationException sql && sql.getErrorCode() == 1062) {
+            if (cause instanceof SQLIntegrityConstraintViolationException sql
+                    && (sql.getErrorCode() == 1062 || sql.getErrorCode() == 23505 || "23505".equals(sql.getSQLState()))) {
                 throw new CpfAlreadyRegisteredException("CPF already registered");
             }
             throw e;

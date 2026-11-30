@@ -1,5 +1,6 @@
 package br.gov.quixada.sports.security.users.dto;
 
+import br.gov.quixada.sports.common.validation.MaxUtf8Bytes;
 import br.gov.quixada.sports.security.users.UserRole;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -18,6 +19,7 @@ public record UserCreateRequest(
 
         @NotBlank
         @Size(min = 8, max = 72)
+        @MaxUtf8Bytes(72)
         String password,
 
         @NotNull(message = "Role is required")

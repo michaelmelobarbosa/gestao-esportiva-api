@@ -5,3 +5,6 @@ spring:
   docker:
     compose:
       enabled: false
+  task:
+    scheduling:
+      enabled: false

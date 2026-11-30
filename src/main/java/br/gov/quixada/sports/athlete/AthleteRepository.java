@@ -12,6 +12,8 @@ public interface AthleteRepository extends JpaRepository<Athlete, Long> {
 
     Optional<Athlete> findByCpf(String cpf);
 
+    boolean existsByCpf(String cpf);
+
     Page<Athlete> findByNormalizedFullNameStartingWith(String normalizedFullName, Pageable pageable);
 
     Page<Athlete> findByStatus(AthleteStatus status, Pageable pageable);

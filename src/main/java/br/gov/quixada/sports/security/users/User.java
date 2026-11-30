@@ -6,7 +6,7 @@ import lombok.*;
 @Entity
 @Getter
 @Setter
-@Table(name = "db_users")
+@Table(name = "db_users", uniqueConstraints = @UniqueConstraint(name = "uk_db_users_email", columnNames = "email"))
 @AllArgsConstructor
 @NoArgsConstructor
 @EqualsAndHashCode(of = "id")

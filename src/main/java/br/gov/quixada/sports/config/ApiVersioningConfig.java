@@ -1,12 +1,15 @@
 package br.gov.quixada.sports.config;
 
+import br.gov.quixada.sports.security.users.UserAuditExportFormat;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.format.FormatterRegistry;
 import org.springframework.http.server.RequestPath;
 import org.springframework.web.accept.ApiVersionParser;
 import org.springframework.web.accept.SemanticApiVersionParser;
 import org.springframework.web.servlet.config.annotation.ApiVersionConfigurer;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+import java.util.Locale;
 import java.util.function.Predicate;
 
 @Configuration
@@ -26,6 +29,12 @@ public class ApiVersioningConfig implements WebMvcConfigurer {
                 .setVersionParser(versionParser())
                 .setVersionRequired(false)
                 .addSupportedVersions(CURRENT_VERSION);
+    }
+
+    @Override
+    public void addFormatters(FormatterRegistry registry) {
+        registry.addConverter(String.class, UserAuditExportFormat.class,
+                raw -> UserAuditExportFormat.valueOf(raw.trim().toUpperCase(Locale.ROOT)));
     }
 
     public static ApiVersionParser<SemanticApiVersionParser.Version> versionParser() {

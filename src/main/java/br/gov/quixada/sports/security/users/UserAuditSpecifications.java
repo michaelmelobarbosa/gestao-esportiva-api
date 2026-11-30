@@ -5,6 +5,7 @@ import org.springframework.data.jpa.domain.Specification;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Locale;
 
 public final class UserAuditSpecifications {
 
@@ -16,13 +17,13 @@ public final class UserAuditSpecifications {
             var predicates = new ArrayList<Predicate>();
 
             if (actorEmail != null && !actorEmail.isBlank()) {
-                var term = "%" + actorEmail.toLowerCase() + "%";
-                predicates.add(builder.like(builder.lower(root.get("actorEmail")), term));
+                var term = "%" + escapeLike(actorEmail.toLowerCase(Locale.ROOT)) + "%";
+                predicates.add(builder.like(builder.lower(root.get("actorEmail")), term, '\\'));
             }
 
             if (targetEmail != null && !targetEmail.isBlank()) {
-                var term = "%" + targetEmail.toLowerCase() + "%";
-                predicates.add(builder.like(builder.lower(root.get("targetEmail")), term));
+                var term = "%" + escapeLike(targetEmail.toLowerCase(Locale.ROOT)) + "%";
+                predicates.add(builder.like(builder.lower(root.get("targetEmail")), term, '\\'));
             }
 
             if (action != null) {
@@ -39,5 +40,11 @@ public final class UserAuditSpecifications {
 
             return builder.and(predicates.toArray(new Predicate[0]));
         };
+    }
+
+    private static String escapeLike(String value) {
+        return value.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
     }
 }

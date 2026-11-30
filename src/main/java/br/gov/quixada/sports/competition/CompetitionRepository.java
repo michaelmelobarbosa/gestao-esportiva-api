@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -30,4 +31,6 @@ public interface CompetitionRepository extends JpaRepository<Competition, Long> 
     Optional<Competition> findById(Long id);
 
     boolean existsByModalityIdAndStatusNotIn(Long modalityId, Collection<CompetitionStatus> statuses);
+
+    List<Competition> findByStatusNotIn(Collection<CompetitionStatus> statuses);
 }

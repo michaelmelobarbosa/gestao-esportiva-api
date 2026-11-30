@@ -162,7 +162,8 @@ public class TeamRegistrationService {
     public void cancelByCompetition(Long competitionId) {
         List<TeamRegistration> registrations = repository.findByCompetitionId(competitionId);
         for (TeamRegistration registration : registrations) {
-            if (registration.getStatus() == RegistrationStatus.CANCELED) {
+            if (registration.getStatus() == RegistrationStatus.CANCELED
+                    || registration.getStatus() == RegistrationStatus.REJECTED) {
                 continue;
             }
             registration.changeStatus(RegistrationStatus.CANCELED, LocalDateTime.now(clock));

@@ -75,6 +75,7 @@ public class CategoryService {
     @Transactional
     public Category deactivate(Long id) {
         Category category = findByIdOrThrowNotFound(id);
+        validateEditableCompetition(category.getCompetition());
         if (teamRegistrationRepository.existsByCategoryIdAndStatusIn(id, RegistrationStatus.OCCUPY_SLOT)) {
             throw new ActiveReferenceException("Category has active registrations and cannot be deactivated");
         }

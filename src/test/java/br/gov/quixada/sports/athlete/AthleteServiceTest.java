@@ -130,6 +130,17 @@ class AthleteServiceTest {
             verify(repository).findByNormalizedFullNameStartingWith("joaosilva", PAGEABLE);
             verify(repository, never()).findAll(any(Pageable.class));
         }
+
+        @Test
+        @Order(5)
+        @DisplayName("should return empty page when search input normalizes to empty string")
+        void shouldReturnEmptyPageWhenNormalizedNameIsEmpty() {
+            Page<Athlete> result = service.findAll("12345", null, PAGEABLE);
+
+            assertThat(result).isEmpty();
+            verify(repository, never()).findByNormalizedFullNameStartingWith(anyString(), any(Pageable.class));
+            verify(repository, never()).findAll(any(Pageable.class));
+        }
     }
 
     @Nested
@@ -190,6 +201,20 @@ class AthleteServiceTest {
 
         @Test
         @Order(7)
+        @DisplayName("should throw CpfAlreadyRegisteredException when existsByCpf returns true")
+        void shouldThrowCpfAlreadyRegisteredWhenPreCheckDetectsDuplicate() {
+            Athlete athlete = anAthlete(AthleteStatus.ACTIVE);
+            when(repository.existsByCpf("52998224725")).thenReturn(true);
+
+            assertThatThrownBy(() -> service.save(athlete))
+                    .isInstanceOf(CpfAlreadyRegisteredException.class)
+                    .hasMessage("CPF already registered");
+
+            verify(repository, never()).save(any(Athlete.class));
+        }
+
+        @Test
+        @Order(8)
         @DisplayName("should throw CpfAlreadyRegisteredException when the error is 1062")
         void shouldThrowCpfAlreadyRegisteredWhenErrorIs1062() {
             Athlete athlete = anAthlete(AthleteStatus.ACTIVE);
@@ -335,6 +360,7 @@ class AthleteServiceTest {
 
             assertThat(result).isSameAs(existing);
             assertThat(result.getFullName()).isEqualTo("Novo Name");
+            assertThat(result.getNormalizedFullName()).isEqualTo("novoname");
             assertThat(result.getBirthDate()).isEqualTo(LocalDate.of(1990, 5, 5));
             assertThat(result.getAddress().getCity()).isEqualTo("Fortaleza");
             assertThat(result.getPhone()).isEqualTo("88888888888");

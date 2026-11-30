@@ -19,6 +19,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import br.gov.quixada.sports.common.error.InvalidSortPropertyException;
 import br.gov.quixada.sports.security.auth.UserRepository;
 import br.gov.quixada.sports.security.jwt.RefreshTokenService;
 import br.gov.quixada.sports.security.users.dto.UserCreateRequest;
@@ -316,5 +317,21 @@ class UserServiceTest {
         service.changeStatus(actor, 2L, UserStatus.ACTIVE);
 
         verify(auditService, never()).record(any(), any(), any(), anyString());
+    }
+
+    @Test
+    @DisplayName("should reject sorting users by disallowed properties such as password or tokenVersion")
+    void shouldRejectDisallowedSortProperty() {
+        var passwordSort = org.springframework.data.domain.PageRequest.of(
+                0, 10, org.springframework.data.domain.Sort.by("password"));
+        var versionSort = org.springframework.data.domain.PageRequest.of(
+                0, 10, org.springframework.data.domain.Sort.by("tokenVersion"));
+
+        assertThatThrownBy(() -> service.findAll(null, null, passwordSort))
+                .isInstanceOf(InvalidSortPropertyException.class)
+                .hasMessage("Invalid sort property: password");
+        assertThatThrownBy(() -> service.findAll(null, null, versionSort))
+                .isInstanceOf(InvalidSortPropertyException.class)
+                .hasMessage("Invalid sort property: tokenVersion");
     }
 }

@@ -6,8 +6,10 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 @Component
 public class RoundRobinScheduler {
@@ -20,8 +22,14 @@ public class RoundRobinScheduler {
             throw new InvalidMatchException("At least 2 approved teams are required to generate a schedule");
         }
 
+        Set<Long> seenIds = new HashSet<>();
         List<TeamRegistration> sorted = approvedRegistrations.stream()
                 .filter(Objects::nonNull)
+                .peek(reg -> {
+                    if (reg.getId() != null && !seenIds.add(reg.getId())) {
+                        throw new InvalidMatchException("Duplicate team registration in schedule input");
+                    }
+                })
                 .sorted(Comparator.comparing(
                         TeamRegistration::getId,
                         Comparator.nullsLast(Comparator.naturalOrder())))

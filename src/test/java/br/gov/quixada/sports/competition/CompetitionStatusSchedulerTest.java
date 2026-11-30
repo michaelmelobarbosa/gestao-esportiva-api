@@ -47,7 +47,8 @@ class CompetitionStatusSchedulerTest {
     void shouldSyncStatusByDates() {
         var completed = competition(CompetitionStatus.PLANNING);
         var canceled = competition(CompetitionStatus.CANCELED);
-        when(repository.findAll()).thenReturn(List.of(completed, canceled));
+        when(repository.findByStatusNotIn(List.of(CompetitionStatus.COMPLETED, CompetitionStatus.CANCELED)))
+                .thenReturn(List.of(completed, canceled));
 
         scheduler.syncStatuses();
 

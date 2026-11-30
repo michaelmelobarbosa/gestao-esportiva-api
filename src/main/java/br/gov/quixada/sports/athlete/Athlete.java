@@ -92,6 +92,7 @@ public class Athlete {
             throw new InactiveAthleteException("Athlete is inactive; reactivate it before editing");
         }
         this.fullName = fullName;
+        this.normalizedFullName = fullName != null ? FullNameUtils.normalize(fullName) : null;
         this.birthDate = birthDate;
         this.address = address;
         this.phone = phone;

@@ -12,12 +12,14 @@ import static org.mockito.Mockito.when;
 
 import java.util.function.Predicate;
 
+import br.gov.quixada.sports.security.users.UserAuditExportFormat;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.format.support.DefaultFormattingConversionService;
 import org.springframework.http.server.RequestPath;
 import org.springframework.web.servlet.config.annotation.ApiVersionConfigurer;
 
@@ -74,5 +76,15 @@ class ApiVersioningConfigTest {
         assertThatThrownBy(() -> parser.parseVersion("vx")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> parser.parseVersion("v0")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> parser.parseVersion("v")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("should register case-insensitive converter for UserAuditExportFormat")
+    void shouldConvertLowercaseAuditExportFormat() {
+        var registry = new DefaultFormattingConversionService();
+        new ApiVersioningConfig().addFormatters(registry);
+
+        assertThat(registry.convert("csv", UserAuditExportFormat.class)).isEqualTo(UserAuditExportFormat.CSV);
+        assertThat(registry.convert("json", UserAuditExportFormat.class)).isEqualTo(UserAuditExportFormat.JSON);
     }
 }

@@ -70,13 +70,26 @@ public class SuperadminPasswordResetRunner implements ApplicationRunner {
     private char[] resolvePassword() {
         Console console = System.console();
         if (console != null) {
-            char[] password = console.readPassword("New SUPERADMIN password: ");
-            char[] confirmation = console.readPassword("Confirm the new password: ");
-            if (!Arrays.equals(password, confirmation)) {
-                System.err.println("Passwords do not match.");
-                return new char[0];
+            char[] password = null;
+            char[] confirmation = null;
+            boolean matched = false;
+            try {
+                password = console.readPassword("New SUPERADMIN password: ");
+                confirmation = console.readPassword("Confirm the new password: ");
+                if (!Arrays.equals(password, confirmation)) {
+                    System.err.println("Passwords do not match.");
+                    return new char[0];
+                }
+                matched = true;
+                return password;
+            } finally {
+                if (confirmation != null) {
+                    Arrays.fill(confirmation, '\0');
+                }
+                if (!matched && password != null) {
+                    Arrays.fill(password, '\0');
+                }
             }
-            return password;
         }
 
         String password = System.getenv(PASSWORD_ENV);

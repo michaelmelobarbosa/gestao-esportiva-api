@@ -4,6 +4,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
@@ -39,7 +42,10 @@ public interface AthleteRegistrationRepository extends JpaRepository<AthleteRegi
      * Physically removes the athlete's registrations with the given statuses. Used by
      * hard delete, which only removes registrations that already free a slot (CANCELED/REJECTED).
      */
-    long deleteByAthleteIdAndStatusIn(Long athleteId, Collection<RegistrationStatus> statuses);
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("delete from AthleteRegistration ar where ar.athlete.id = :athleteId and ar.status in :statuses")
+    int deleteByAthleteIdAndStatusIn(@Param("athleteId") Long athleteId,
+                                     @Param("statuses") Collection<RegistrationStatus> statuses);
 
     boolean existsByTeamRegistrationIdAndAthleteIdAndStatusIn(Long teamRegistrationId, Long athleteId,
                                                             Collection<RegistrationStatus> statuses);
