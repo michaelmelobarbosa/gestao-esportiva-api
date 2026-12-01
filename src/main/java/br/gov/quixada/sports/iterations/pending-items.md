@@ -182,5 +182,21 @@
 
 ---
 
+## Post-Audit Hardening & Handoff
+
+> Initial roadmap items above are all complete. A post-audit hardening pass was completed across commits `05dded2`..`02302d4` on `dev` (`657` tests passing in profile `test`, `4` Testcontainers tests skipped while Docker was offline).
+>
+> Full context, preserved architectural invariants, and resume instructions live in [`audit-handoff.md`](audit-handoff.md).
+
+### Open Technical / Operational Items
+- [ ] Run `MySqlFlywayAndConstraintsTest` against real MySQL 8.4 with Docker active (and extend coverage for `V27` conditional uniques and `V28` `@Version` / `uk_db_modality_name`).
+- [ ] Add `@Profile("prod")` startup guard rejecting startup if the `V11`/`V17` seed `SUPERADMIN` password has not been rotated.
+
+### Open Product / Business Rule Decisions (Optional)
+- [ ] Athlete age cutoff reference date (`LocalDate.now(clock)` vs `competition.getStartDate()` / competition year).
+- [ ] Fixed-roster (`minAthletes == maxAthletes`) substitution flow for already-`APPROVED` teams.
+- [ ] Minimum time buffer between matches in `MatchRepository#existsScheduleConflict` (currently exact `scheduledAt` equality only).
+- [ ] Single round-robin home/away balance in `RoundRobinScheduler` for odd team counts `>= 5`.
+
 ## Blockers / decisions required before implementing
-- None remaining for the current iteration roadmap. All P0, P1, and P2 pending items have been implemented and verified.
+- Roadmap items: none. Pending items above depend either on an active Docker daemon (MySQL 8.4 Testcontainers check) or product confirmation for optional rules.
