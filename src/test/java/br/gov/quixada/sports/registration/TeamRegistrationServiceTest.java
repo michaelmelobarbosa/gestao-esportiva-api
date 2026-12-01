@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
@@ -73,11 +74,12 @@ class TeamRegistrationServiceTest {
     @Mock
     private MatchService matchService;
 
+    private Clock clock;
     private TeamRegistrationService service;
 
     @BeforeEach
     void setUp() {
-        var clock = Clock.fixed(Instant.parse("2026-06-15T12:00:00Z"), ZoneId.of("America/Fortaleza"));
+        clock = Clock.fixed(Instant.parse("2026-06-15T12:00:00Z"), ZoneId.of("America/Fortaleza"));
         service = new TeamRegistrationService(repository, athleteRegistrationRepository, competitionRepository,
                 categoryRepository, teamRepository, matchService, clock);
     }
@@ -183,7 +185,7 @@ class TeamRegistrationServiceTest {
             Team team = aTeam(3L, 10L, TeamStatus.ACTIVE);
             when(competitionRepository.findById(1L)).thenReturn(Optional.of(competition));
             when(categoryRepository.findById(2L)).thenReturn(Optional.of(category));
-            when(teamRepository.findById(3L)).thenReturn(Optional.of(team));
+            when(teamRepository.findByIdForUpdate(3L)).thenReturn(Optional.of(team));
             when(repository.saveAndFlush(any(TeamRegistration.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
             TeamRegistration registration = TeamRegistration.builder().build();
@@ -194,6 +196,7 @@ class TeamRegistrationServiceTest {
             assertThat(saved.getCategory()).isSameAs(category);
             assertThat(saved.getTeam()).isSameAs(team);
             assertThat(saved.getStatus()).isEqualTo(RegistrationStatus.PENDING);
+            assertThat(saved.getRegistrationDate()).isEqualTo(LocalDateTime.now(clock));
             verify(repository).saveAndFlush(registration);
         }
 
@@ -241,7 +244,7 @@ class TeamRegistrationServiceTest {
             Team team = aTeam(3L, 10L, TeamStatus.ACTIVE);
             when(competitionRepository.findById(1L)).thenReturn(Optional.of(competition));
             when(categoryRepository.findById(2L)).thenReturn(Optional.of(category));
-            when(teamRepository.findById(3L)).thenReturn(Optional.of(team));
+            when(teamRepository.findByIdForUpdate(3L)).thenReturn(Optional.of(team));
             TeamRegistration registration = TeamRegistration.builder().build();
 
             assertThatThrownBy(() -> service.save(registration, 1L, 2L, 3L))
@@ -257,7 +260,7 @@ class TeamRegistrationServiceTest {
             Team team = aTeam(3L, 10L, TeamStatus.INACTIVE);
             when(competitionRepository.findById(1L)).thenReturn(Optional.of(competition));
             when(categoryRepository.findById(2L)).thenReturn(Optional.of(category));
-            when(teamRepository.findById(3L)).thenReturn(Optional.of(team));
+            when(teamRepository.findByIdForUpdate(3L)).thenReturn(Optional.of(team));
             TeamRegistration registration = TeamRegistration.builder().build();
 
             assertThatThrownBy(() -> service.save(registration, 1L, 2L, 3L))
@@ -273,7 +276,7 @@ class TeamRegistrationServiceTest {
             Team team = aTeam(3L, 10L, TeamStatus.ACTIVE);
             when(competitionRepository.findById(1L)).thenReturn(Optional.of(competition));
             when(categoryRepository.findById(2L)).thenReturn(Optional.of(category));
-            when(teamRepository.findById(3L)).thenReturn(Optional.of(team));
+            when(teamRepository.findByIdForUpdate(3L)).thenReturn(Optional.of(team));
             TeamRegistration registration = TeamRegistration.builder().build();
 
             assertThatThrownBy(() -> service.save(registration, 1L, 2L, 3L))
@@ -289,7 +292,7 @@ class TeamRegistrationServiceTest {
             Team team = aTeam(3L, 11L, TeamStatus.ACTIVE);
             when(competitionRepository.findById(1L)).thenReturn(Optional.of(competition));
             when(categoryRepository.findById(2L)).thenReturn(Optional.of(category));
-            when(teamRepository.findById(3L)).thenReturn(Optional.of(team));
+            when(teamRepository.findByIdForUpdate(3L)).thenReturn(Optional.of(team));
             TeamRegistration registration = TeamRegistration.builder().build();
 
             assertThatThrownBy(() -> service.save(registration, 1L, 2L, 3L))
@@ -305,7 +308,7 @@ class TeamRegistrationServiceTest {
             Team team = aTeam(3L, 10L, TeamStatus.ACTIVE);
             when(competitionRepository.findById(1L)).thenReturn(Optional.of(competition));
             when(categoryRepository.findById(2L)).thenReturn(Optional.of(category));
-            when(teamRepository.findById(3L)).thenReturn(Optional.of(team));
+            when(teamRepository.findByIdForUpdate(3L)).thenReturn(Optional.of(team));
             when(repository.existsByCompetitionIdAndTeamIdAndStatusIn(1L, 3L, RegistrationStatus.OCCUPY_SLOT))
                     .thenReturn(true);
 
@@ -591,7 +594,7 @@ class TeamRegistrationServiceTest {
             Team team = aTeam(3L, 10L, TeamStatus.ACTIVE);
             when(competitionRepository.findById(1L)).thenReturn(Optional.of(competition));
             when(categoryRepository.findById(2L)).thenReturn(Optional.of(category));
-            when(teamRepository.findById(3L)).thenReturn(Optional.of(team));
+            when(teamRepository.findByIdForUpdate(3L)).thenReturn(Optional.of(team));
 
             assertThatThrownBy(() -> service.save(TeamRegistration.builder().build(), 1L, 2L, 3L))
                     .isInstanceOf(br.gov.quixada.sports.category.exception.InactiveCategoryException.class);

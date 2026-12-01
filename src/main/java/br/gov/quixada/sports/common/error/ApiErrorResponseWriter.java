@@ -10,6 +10,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -18,10 +19,11 @@ import java.util.List;
 public class ApiErrorResponseWriter {
 
     private final ObjectMapper objectMapper;
+    private final Clock clock;
 
     public void write(HttpServletRequest request, HttpServletResponse response,
                       HttpStatus status, String message) throws IOException {
-        var body = new ApiError(status.value(), message, LocalDateTime.now(),
+        var body = new ApiError(status.value(), message, LocalDateTime.now(clock),
                 request.getRequestURI(), List.of());
 
         response.setStatus(status.value());

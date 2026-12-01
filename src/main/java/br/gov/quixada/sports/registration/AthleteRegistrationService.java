@@ -73,6 +73,7 @@ public class AthleteRegistrationService {
         registration.setTeamRegistration(teamRegistration);
         registration.setAthlete(athlete);
         registration.setStatus(RegistrationStatus.PENDING);
+        registration.setRegistrationDate(LocalDateTime.now(clock));
         try {
             return repository.saveAndFlush(registration);
         } catch (DataIntegrityViolationException e) {
@@ -305,7 +306,7 @@ public class AthleteRegistrationService {
     }
 
     private Athlete findAthlete(Long id) {
-        return athleteRepository.findById(id)
+        return athleteRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new AthleteNotFoundException("Athlete not found"));
     }
 }

@@ -177,7 +177,7 @@ class AthleteRegistrationServiceTest {
             TeamRegistration teamRegistration = aTeamRegistration(aCategory(2L, 18, 40));
             Athlete athlete = anAthlete(LocalDate.of(2000, 6, 15));
             when(teamRegistrationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(teamRegistration));
-            when(athleteRepository.findById(2L)).thenReturn(Optional.of(athlete));
+            when(athleteRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(athlete));
             when(repository.saveAndFlush(any(AthleteRegistration.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
             AthleteRegistration registration = AthleteRegistration.builder().jerseyNumber("10").build();
@@ -187,6 +187,7 @@ class AthleteRegistrationServiceTest {
             assertThat(saved.getTeamRegistration()).isSameAs(teamRegistration);
             assertThat(saved.getAthlete()).isSameAs(athlete);
             assertThat(saved.getStatus()).isEqualTo(RegistrationStatus.PENDING);
+            assertThat(saved.getRegistrationDate()).isEqualTo(LocalDateTime.now(clock));
             verify(repository).saveAndFlush(registration);
         }
 
@@ -218,7 +219,7 @@ class AthleteRegistrationServiceTest {
             TeamRegistration teamRegistration = aTeamRegistration(aCategory(2L, 18, 40));
             Athlete athlete = anAthlete(LocalDate.of(2000, 6, 15));
             when(teamRegistrationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(teamRegistration));
-            when(athleteRepository.findById(2L)).thenReturn(Optional.of(athlete));
+            when(athleteRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(athlete));
             when(repository.existsByTeamRegistrationIdAndAthleteIdAndStatusIn(1L, 2L, RegistrationStatus.OCCUPY_SLOT)).thenReturn(true);
             AthleteRegistration registration = AthleteRegistration.builder().jerseyNumber("10").build();
 
@@ -233,7 +234,7 @@ class AthleteRegistrationServiceTest {
             TeamRegistration teamRegistration = aTeamRegistration(aCategory(2L, 18, 40));
             Athlete athlete = anAthlete(LocalDate.of(2000, 6, 15));
             when(teamRegistrationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(teamRegistration));
-            when(athleteRepository.findById(2L)).thenReturn(Optional.of(athlete));
+            when(athleteRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(athlete));
             when(repository.existsByTeamRegistrationCompetitionIdAndAthleteIdAndStatusIn(1L, 2L, RegistrationStatus.OCCUPY_SLOT)).thenReturn(true);
             AthleteRegistration registration = AthleteRegistration.builder().jerseyNumber("10").build();
 
@@ -248,7 +249,7 @@ class AthleteRegistrationServiceTest {
             TeamRegistration teamRegistration = aTeamRegistration(aCategory(2L, 18, 40));
             Athlete athlete = anAthlete(LocalDate.of(2000, 6, 15));
             when(teamRegistrationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(teamRegistration));
-            when(athleteRepository.findById(2L)).thenReturn(Optional.of(athlete));
+            when(athleteRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(athlete));
             when(repository.existsByTeamRegistrationIdAndJerseyNumberAndStatusIn(1L, "10", RegistrationStatus.OCCUPY_SLOT)).thenReturn(true);
             AthleteRegistration registration = AthleteRegistration.builder().jerseyNumber("10").build();
 
@@ -263,7 +264,7 @@ class AthleteRegistrationServiceTest {
             TeamRegistration teamRegistration = aTeamRegistration(aCategory(2L, 30, 40));
             Athlete athlete = anAthlete(LocalDate.of(2000, 6, 15));
             when(teamRegistrationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(teamRegistration));
-            when(athleteRepository.findById(2L)).thenReturn(Optional.of(athlete));
+            when(athleteRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(athlete));
             AthleteRegistration registration = AthleteRegistration.builder().jerseyNumber("10").build();
 
             assertThatThrownBy(() -> service.save(registration, 1L, 2L))
@@ -277,7 +278,7 @@ class AthleteRegistrationServiceTest {
             TeamRegistration teamRegistration = aTeamRegistration(aCategory(2L, 30, 40));
             Athlete athlete = anAthlete(null);
             when(teamRegistrationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(teamRegistration));
-            when(athleteRepository.findById(2L)).thenReturn(Optional.of(athlete));
+            when(athleteRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(athlete));
             when(repository.saveAndFlush(any(AthleteRegistration.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
             AthleteRegistration registration = AthleteRegistration.builder().jerseyNumber("10").build();
@@ -304,7 +305,7 @@ class AthleteRegistrationServiceTest {
             TeamRegistration teamRegistration = aTeamRegistration(category);
             Athlete athlete = anAthlete(LocalDate.of(2000, 6, 15));
             when(teamRegistrationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(teamRegistration));
-            when(athleteRepository.findById(2L)).thenReturn(Optional.of(athlete));
+            when(athleteRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(athlete));
             when(repository.countByTeamRegistrationIdAndStatusIn(1L, RegistrationStatus.OCCUPY_SLOT))
                     .thenReturn(12L);
 
@@ -321,7 +322,7 @@ class AthleteRegistrationServiceTest {
             TeamRegistration teamRegistration = aTeamRegistration(aCategory(2L, 18, 40));
             Athlete athlete = anAthlete(LocalDate.of(2000, 6, 15));
             when(teamRegistrationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(teamRegistration));
-            when(athleteRepository.findById(2L)).thenReturn(Optional.of(athlete));
+            when(athleteRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(athlete));
             when(repository.saveAndFlush(any(AthleteRegistration.class)))
                     .thenThrow(new DataIntegrityViolationException("Duplicate entry",
                             new RuntimeException("Duplicate entry for key 'db_athlete_registration.uk_athlete_registration_jersey_active'")));
@@ -339,7 +340,7 @@ class AthleteRegistrationServiceTest {
             TeamRegistration teamRegistration = aTeamRegistration(aCategory(2L, 18, 40));
             Athlete athlete = anAthlete(LocalDate.of(2000, 6, 15));
             when(teamRegistrationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(teamRegistration));
-            when(athleteRepository.findById(2L)).thenReturn(Optional.of(athlete));
+            when(athleteRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(athlete));
             when(repository.saveAndFlush(any(AthleteRegistration.class)))
                     .thenThrow(new DataIntegrityViolationException("Duplicate entry",
                             new RuntimeException("Duplicate entry for key 'db_athlete_registration.uk_athlete_registration_athlete_active'")));
@@ -457,7 +458,7 @@ class AthleteRegistrationServiceTest {
                     .status(br.gov.quixada.sports.athlete.AthleteStatus.INACTIVE)
                     .build();
             when(teamRegistrationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(teamRegistration));
-            when(athleteRepository.findById(2L)).thenReturn(Optional.of(athlete));
+            when(athleteRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(athlete));
 
             assertThatThrownBy(() -> service.save(AthleteRegistration.builder().jerseyNumber("10").build(), 1L, 2L))
                     .isInstanceOf(InvalidRegistrationException.class)
@@ -480,7 +481,7 @@ class AthleteRegistrationServiceTest {
                     .build();
             Athlete athlete = anAthlete(LocalDate.of(2000, 6, 15));
             when(teamRegistrationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(teamRegistration));
-            when(athleteRepository.findById(2L)).thenReturn(Optional.of(athlete));
+            when(athleteRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(athlete));
 
             assertThatThrownBy(() -> service.save(AthleteRegistration.builder().jerseyNumber("10").build(), 1L, 2L))
                     .isInstanceOf(InvalidRegistrationException.class)

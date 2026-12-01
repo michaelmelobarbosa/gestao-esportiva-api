@@ -36,6 +36,9 @@ public interface AthleteRegistrationRepository extends JpaRepository<AthleteRegi
 
     List<AthleteRegistration> findByTeamRegistrationId(Long teamRegistrationId);
 
+    @EntityGraph(attributePaths = {"teamRegistration", "teamRegistration.category", "teamRegistration.competition"})
+    List<AthleteRegistration> findByAthleteIdAndStatusIn(Long athleteId, Collection<RegistrationStatus> statuses);
+
     boolean existsByAthleteIdAndStatusIn(Long athleteId, Collection<RegistrationStatus> statuses);
 
     /**

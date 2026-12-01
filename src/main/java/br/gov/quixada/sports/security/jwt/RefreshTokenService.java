@@ -58,10 +58,9 @@ public class RefreshTokenService {
         LocalDateTime now = LocalDateTime.now(clock);
 
         if (token.isRevoked()) {
-            var user = token.getUser();
-            user.incrementTokenVersion();
-            userRepository.saveAndFlush(user);
-            repository.revokeAllActiveByUserId(user.getId(), now);
+            Long userId = token.getUser().getId();
+            userRepository.incrementTokenVersionById(userId);
+            repository.revokeAllActiveByUserId(userId, now);
             throw new InvalidRefreshTokenException("Refresh token has been revoked");
         }
 
@@ -85,7 +84,12 @@ public class RefreshTokenService {
 
     @Transactional
     public void revokeAllForUser(User user) {
-        repository.revokeAllActiveByUserId(user.getId(), LocalDateTime.now(clock));
+        revokeAllForUserId(user.getId());
+    }
+
+    @Transactional
+    public void revokeAllForUserId(Long userId) {
+        repository.revokeAllActiveByUserId(userId, LocalDateTime.now(clock));
     }
 
     @Transactional

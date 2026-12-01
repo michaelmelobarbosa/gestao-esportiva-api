@@ -51,7 +51,7 @@ class AthleteHardDeleteRepositoryTest {
     }
 
     private AthleteRegistration aRegistration(Athlete athlete, RegistrationStatus status) {
-        var modality = entityManager.persistFlushFind(Modality.builder().name("Soccer").build());
+        var modality = entityManager.persistFlushFind(Modality.builder().name("Soccer-" + status.name()).build());
         var competition = entityManager.persistFlushFind(Competition.builder()
                 .name("Test Cup")
                 .year(2026)

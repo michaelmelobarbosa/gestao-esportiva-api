@@ -140,8 +140,8 @@ class RefreshTokenServiceTest {
                 .isInstanceOf(InvalidRefreshTokenException.class)
                 .hasMessage("Refresh token has been revoked");
 
-        assertThat(user.getTokenVersion()).isEqualTo(1);
-        verify(userRepository).saveAndFlush(user);
+        verify(userRepository).incrementTokenVersionById(user.getId());
+        verify(userRepository, never()).saveAndFlush(any(User.class));
         verify(repository).revokeAllActiveByUserId(user.getId(), now);
         verify(repository, never()).save(any(RefreshToken.class));
     }

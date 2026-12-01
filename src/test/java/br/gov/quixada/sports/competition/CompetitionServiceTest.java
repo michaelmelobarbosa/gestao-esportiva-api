@@ -159,7 +159,7 @@ class CompetitionServiceTest {
         void shouldSaveWithModality() {
             Competition competition = aCompetition(CompetitionStatus.PLANNING);
             Modality modality = aModality();
-            when(modalityRepository.findById(1L)).thenReturn(Optional.of(modality));
+            when(modalityRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(modality));
             when(repository.save(any(Competition.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
             Competition saved = service.save(competition, 1L);
@@ -396,7 +396,7 @@ class CompetitionServiceTest {
         void shouldBlockCreationWithInactiveModality() {
             Modality modality = Modality.builder().id(1L).name("Soccer")
                     .status(ModalityStatus.INACTIVE).build();
-            when(modalityRepository.findById(1L)).thenReturn(Optional.of(modality));
+            when(modalityRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(modality));
 
             assertThatThrownBy(() -> service.save(aCompetition(CompetitionStatus.PLANNING), 1L))
                     .isInstanceOf(InactiveModalityException.class);
@@ -406,7 +406,7 @@ class CompetitionServiceTest {
         @DisplayName("should recalculate the status on create based on the dates")
         void shouldRecalculateStatusOnCreate() {
             Modality modality = aModality();
-            when(modalityRepository.findById(1L)).thenReturn(Optional.of(modality));
+            when(modalityRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(modality));
             when(repository.save(any(Competition.class))).thenAnswer(invocation -> invocation.getArgument(0));
             Competition competition = Competition.builder()
                     .name("Past Cup")

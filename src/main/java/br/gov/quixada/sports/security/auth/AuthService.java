@@ -39,11 +39,10 @@ public class AuthService {
 
     @Transactional
     public void logout(Long userId) {
-        userRepository.findById(userId).ifPresent(user -> {
-            user.incrementTokenVersion();
-            userRepository.saveAndFlush(user);
-            refreshTokenService.revokeAllForUser(user);
-        });
+        int updated = userRepository.incrementTokenVersionById(userId);
+        if (updated > 0) {
+            refreshTokenService.revokeAllForUserId(userId);
+        }
     }
 
     private RuntimeException translateUniquenessViolation(DataIntegrityViolationException e) {

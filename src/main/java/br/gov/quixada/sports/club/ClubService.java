@@ -48,7 +48,8 @@ public class ClubService {
 
     @Transactional
     public Club deactivate(Long id) {
-        Club club = findByIdOrThrowNotFound(id);
+        Club club = repository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ClubNotFoundException("Club not found"));
         if (teamRepository.existsByClubIdAndStatus(id, TeamStatus.ACTIVE)) {
             throw new ActiveReferenceException("Club has active teams and cannot be deactivated");
         }

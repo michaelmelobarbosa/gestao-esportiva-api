@@ -93,6 +93,7 @@ public class TeamRegistrationService {
         registration.setCategory(category);
         registration.setTeam(team);
         registration.setStatus(RegistrationStatus.PENDING);
+        registration.setRegistrationDate(LocalDateTime.now(clock));
         try {
             return repository.saveAndFlush(registration);
         } catch (DataIntegrityViolationException e) {
@@ -243,7 +244,7 @@ public class TeamRegistrationService {
     }
 
     private Team findTeam(Long id) {
-        return teamRepository.findById(id)
+        return teamRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new TeamNotFoundException("Team not found"));
     }
 }

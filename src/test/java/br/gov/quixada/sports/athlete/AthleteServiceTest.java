@@ -10,7 +10,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.sql.SQLIntegrityConstraintViolationException;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
@@ -18,8 +22,14 @@ import br.gov.quixada.sports.athlete.exception.InactiveAthleteException;
 import br.gov.quixada.sports.athlete.exception.AthleteNotDeletableException;
 import br.gov.quixada.sports.athlete.exception.AthleteNotFoundException;
 import br.gov.quixada.sports.athlete.exception.CpfAlreadyRegisteredException;
+import br.gov.quixada.sports.category.Category;
 import br.gov.quixada.sports.common.error.ActiveReferenceException;
+import br.gov.quixada.sports.competition.Competition;
+import br.gov.quixada.sports.competition.CompetitionStatus;
+import br.gov.quixada.sports.registration.AthleteRegistration;
 import br.gov.quixada.sports.registration.RegistrationStatus;
+import br.gov.quixada.sports.registration.TeamRegistration;
+import br.gov.quixada.sports.registration.exception.AthleteOutsideCategoryException;
 import br.gov.quixada.sports.shared.Address;
 import br.gov.quixada.sports.shared.Gender;
 import br.gov.quixada.sports.registration.AthleteRegistrationRepository;
@@ -45,6 +55,8 @@ import org.springframework.data.domain.Pageable;
 class AthleteServiceTest {
 
     private static final Pageable PAGEABLE = PageRequest.of(0, 10);
+    private static final Instant FIXED_INSTANT = Instant.parse("2026-06-15T12:00:00Z");
+    private static final ZoneId ZONE = ZoneId.of("America/Fortaleza");
 
     @Mock
     private AthleteRepository repository;
@@ -52,11 +64,13 @@ class AthleteServiceTest {
     @Mock
     private AthleteRegistrationRepository athleteRegistrationRepository;
 
+    private Clock clock;
     private AthleteService service;
 
     @BeforeEach
     void setUp() {
-        service = new AthleteService(repository, athleteRegistrationRepository);
+        clock = Clock.fixed(FIXED_INSTANT, ZONE);
+        service = new AthleteService(repository, athleteRegistrationRepository, clock);
     }
 
     private Athlete anAthlete(AthleteStatus status) {
@@ -196,6 +210,7 @@ class AthleteServiceTest {
             assertThat(saved).isSameAs(athlete);
             assertThat(saved.getCpf()).isEqualTo("52998224725");
             assertThat(saved.getStatus()).isEqualTo(AthleteStatus.ACTIVE);
+            assertThat(saved.getCreatedAt()).isEqualTo(LocalDateTime.now(clock));
             verify(repository).save(athlete);
         }
 
@@ -266,7 +281,7 @@ class AthleteServiceTest {
         @DisplayName("should activate when INACTIVE")
         void shouldActivateWhenInactive() {
             Athlete athlete = anAthlete(AthleteStatus.INACTIVE);
-            when(repository.findById(1L)).thenReturn(Optional.of(athlete));
+            when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(athlete));
 
             Athlete result = service.activate(1L);
 
@@ -279,7 +294,7 @@ class AthleteServiceTest {
         @DisplayName("should keep ACTIVE when already ACTIVE (idempotent)")
         void shouldKeepActiveWhenAlreadyActive() {
             Athlete athlete = anAthlete(AthleteStatus.ACTIVE);
-            when(repository.findById(1L)).thenReturn(Optional.of(athlete));
+            when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(athlete));
 
             Athlete result = service.activate(1L);
 
@@ -291,7 +306,7 @@ class AthleteServiceTest {
         @Order(12)
         @DisplayName("should throw AthleteNotFoundException when activating a nonexistent id")
         void shouldThrowNotFoundWhenActivatingNonexistentId() {
-            when(repository.findById(1L)).thenReturn(Optional.empty());
+            when(repository.findByIdForUpdate(1L)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.activate(1L))
                     .isInstanceOf(AthleteNotFoundException.class);
@@ -302,7 +317,7 @@ class AthleteServiceTest {
         @DisplayName("should deactivate when ACTIVE")
         void shouldDeactivateWhenActive() {
             Athlete athlete = anAthlete(AthleteStatus.ACTIVE);
-            when(repository.findById(1L)).thenReturn(Optional.of(athlete));
+            when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(athlete));
 
             Athlete result = service.deactivate(1L);
 
@@ -315,7 +330,7 @@ class AthleteServiceTest {
         @DisplayName("should keep INACTIVE when already INACTIVE (idempotent)")
         void shouldKeepInactiveWhenAlreadyInactive() {
             Athlete athlete = anAthlete(AthleteStatus.INACTIVE);
-            when(repository.findById(1L)).thenReturn(Optional.of(athlete));
+            when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(athlete));
 
             Athlete result = service.deactivate(1L);
 
@@ -327,7 +342,7 @@ class AthleteServiceTest {
         @Order(15)
         @DisplayName("should throw AthleteNotFoundException when deactivating a nonexistent id")
         void shouldThrowNotFoundWhenDeactivatingNonexistentId() {
-            when(repository.findById(1L)).thenReturn(Optional.empty());
+            when(repository.findByIdForUpdate(1L)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.deactivate(1L))
                     .isInstanceOf(AthleteNotFoundException.class);
@@ -354,7 +369,7 @@ class AthleteServiceTest {
         @DisplayName("should copy the data and return the same instance without saving")
         void shouldUpdateDetailsWhenActive() {
             Athlete existing = anAthlete(AthleteStatus.ACTIVE);
-            when(repository.findById(1L)).thenReturn(Optional.of(existing));
+            when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(existing));
 
             Athlete result = service.update(1L, newData());
 
@@ -373,7 +388,7 @@ class AthleteServiceTest {
         @DisplayName("should not change the CPF (immutable after creation)")
         void shouldNotChangeCpf() {
             Athlete existing = anAthlete(AthleteStatus.ACTIVE);
-            when(repository.findById(1L)).thenReturn(Optional.of(existing));
+            when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(existing));
 
             Athlete result = service.update(1L, newData());
 
@@ -385,7 +400,7 @@ class AthleteServiceTest {
         @DisplayName("should overwrite fields with nulls (full replacement; DTO @Valid prevents this via the API)")
         void shouldOverwriteFieldsWithNulls() {
             Athlete existing = anAthlete(AthleteStatus.ACTIVE);
-            when(repository.findById(1L)).thenReturn(Optional.of(existing));
+            when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(existing));
 
             Athlete result = service.update(1L, Athlete.builder().build());
 
@@ -403,7 +418,7 @@ class AthleteServiceTest {
         @DisplayName("should throw InactiveAthleteException when the athlete is INACTIVE")
         void shouldThrowInactiveWhenUpdatingInactive() {
             Athlete existing = anAthlete(AthleteStatus.INACTIVE);
-            when(repository.findById(1L)).thenReturn(Optional.of(existing));
+            when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(existing));
 
             assertThatThrownBy(() -> service.update(1L, newData()))
                     .isInstanceOf(InactiveAthleteException.class)
@@ -414,10 +429,113 @@ class AthleteServiceTest {
         @Order(20)
         @DisplayName("should throw AthleteNotFoundException when the id does not exist")
         void shouldThrowNotFoundWhenUpdatingNonexistentId() {
-            when(repository.findById(1L)).thenReturn(Optional.empty());
+            when(repository.findByIdForUpdate(1L)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.update(1L, newData()))
                     .isInstanceOf(AthleteNotFoundException.class);
+        }
+
+        @Test
+        @Order(21)
+        @DisplayName("should reject birthDate update that violates an active registration category age range")
+        void shouldRejectBirthDateViolatingActiveCategory() {
+            Athlete existing = anAthlete(AthleteStatus.ACTIVE); // 2000-01-01 -> 26 years old
+            when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(existing));
+
+            Competition openComp = Competition.builder()
+                    .status(CompetitionStatus.REGISTRATION_OPEN)
+                    .build();
+            Category category = Category.builder()
+                    .name("Sub-20")
+                    .minAge(18)
+                    .maxAge(26)
+                    .competition(openComp)
+                    .build();
+            TeamRegistration teamRegistration = TeamRegistration.builder()
+                    .competition(openComp)
+                    .category(category)
+                    .build();
+            AthleteRegistration activeRegistration = AthleteRegistration.builder()
+                    .teamRegistration(teamRegistration)
+                    .status(RegistrationStatus.APPROVED)
+                    .build();
+            when(athleteRegistrationRepository.findByAthleteIdAndStatusIn(1L, RegistrationStatus.OCCUPY_SLOT))
+                    .thenReturn(List.of(activeRegistration));
+
+            // 1990-05-05 -> 36 years old on 2026-06-15 -> outside 18..26
+            assertThatThrownBy(() -> service.update(1L, newData()))
+                    .isInstanceOf(AthleteOutsideCategoryException.class)
+                    .hasMessageContaining("Sub-20");
+
+            assertThat(existing.getBirthDate()).isEqualTo(LocalDate.of(2000, 1, 1));
+        }
+
+        @Test
+        @Order(22)
+        @DisplayName("should allow birthDate update when occupying registration belongs to COMPLETED or CANCELED competition")
+        void shouldAllowBirthDateWhenCompetitionIsCompleted() {
+            Athlete existing = anAthlete(AthleteStatus.ACTIVE);
+            when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(existing));
+
+            Competition completedComp = Competition.builder()
+                    .registrationStartDate(LocalDate.of(2025, 1, 1))
+                    .registrationEndDate(LocalDate.of(2025, 1, 10))
+                    .startDate(LocalDate.of(2025, 2, 1))
+                    .endDate(LocalDate.of(2025, 3, 1))
+                    .status(CompetitionStatus.COMPLETED)
+                    .build();
+            Category category = Category.builder()
+                    .name("Sub-20")
+                    .minAge(18)
+                    .maxAge(20)
+                    .competition(completedComp)
+                    .build();
+            TeamRegistration teamRegistration = TeamRegistration.builder()
+                    .competition(completedComp)
+                    .category(category)
+                    .build();
+            AthleteRegistration oldRegistration = AthleteRegistration.builder()
+                    .teamRegistration(teamRegistration)
+                    .status(RegistrationStatus.APPROVED)
+                    .build();
+            when(athleteRegistrationRepository.findByAthleteIdAndStatusIn(1L, RegistrationStatus.OCCUPY_SLOT))
+                    .thenReturn(List.of(oldRegistration));
+
+            Athlete result = service.update(1L, newData());
+
+            assertThat(result.getBirthDate()).isEqualTo(LocalDate.of(1990, 5, 5));
+        }
+
+        @Test
+        @Order(23)
+        @DisplayName("should allow birthDate update when within active registration category age range")
+        void shouldAllowBirthDateWhenWithinActiveCategory() {
+            Athlete existing = anAthlete(AthleteStatus.ACTIVE);
+            when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(existing));
+
+            Competition openComp = Competition.builder()
+                    .status(CompetitionStatus.REGISTRATION_OPEN)
+                    .build();
+            Category category = Category.builder()
+                    .name("Adulto")
+                    .minAge(18)
+                    .maxAge(40)
+                    .competition(openComp)
+                    .build();
+            TeamRegistration teamRegistration = TeamRegistration.builder()
+                    .competition(openComp)
+                    .category(category)
+                    .build();
+            AthleteRegistration activeRegistration = AthleteRegistration.builder()
+                    .teamRegistration(teamRegistration)
+                    .status(RegistrationStatus.PENDING)
+                    .build();
+            when(athleteRegistrationRepository.findByAthleteIdAndStatusIn(1L, RegistrationStatus.OCCUPY_SLOT))
+                    .thenReturn(List.of(activeRegistration));
+
+            Athlete result = service.update(1L, newData());
+
+            assertThat(result.getBirthDate()).isEqualTo(LocalDate.of(1990, 5, 5));
         }
     }
 
@@ -459,7 +577,7 @@ class AthleteServiceTest {
                     .gender(Gender.MALE)
                     .status(AthleteStatus.ACTIVE)
                     .build();
-            when(repository.findById(1L)).thenReturn(Optional.of(athlete));
+            when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(athlete));
             when(athleteRegistrationRepository.existsByAthleteIdAndStatusIn(1L, RegistrationStatus.OCCUPY_SLOT))
                     .thenReturn(true);
 
@@ -488,7 +606,7 @@ class AthleteServiceTest {
         @Test
         @DisplayName("should refuse to delete an active athlete")
         void shouldNotDeleteActiveAthlete() {
-            when(repository.findById(1L)).thenReturn(Optional.of(athleteWithId(1L, AthleteStatus.ACTIVE)));
+            when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(athleteWithId(1L, AthleteStatus.ACTIVE)));
 
             assertThatThrownBy(() -> service.hardDelete(1L))
                     .isInstanceOf(AthleteNotDeletableException.class)
@@ -502,7 +620,7 @@ class AthleteServiceTest {
         @DisplayName("should refuse to delete when there is a registration that occupies a slot")
         void shouldNotDeleteWhenRegistrationOccupiesSlot() {
             Athlete athlete = athleteWithId(1L, AthleteStatus.INACTIVE);
-            when(repository.findById(1L)).thenReturn(Optional.of(athlete));
+            when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(athlete));
             when(athleteRegistrationRepository.existsByAthleteIdAndStatusIn(1L, RegistrationStatus.OCCUPY_SLOT))
                     .thenReturn(true);
 
@@ -517,7 +635,7 @@ class AthleteServiceTest {
         @DisplayName("should delete registrations that free the slot and then the athlete")
         void shouldDeleteFreedRegistrationsThenTheAthlete() {
             Athlete athlete = athleteWithId(1L, AthleteStatus.INACTIVE);
-            when(repository.findById(1L)).thenReturn(Optional.of(athlete));
+            when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(athlete));
             when(athleteRegistrationRepository.existsByAthleteIdAndStatusIn(1L, RegistrationStatus.OCCUPY_SLOT))
                     .thenReturn(false);
 
@@ -531,7 +649,7 @@ class AthleteServiceTest {
         @DisplayName("should delete an inactive athlete with no registrations")
         void shouldDeleteInactiveAthleteWithoutRegistrations() {
             Athlete athlete = athleteWithId(2L, AthleteStatus.INACTIVE);
-            when(repository.findById(2L)).thenReturn(Optional.of(athlete));
+            when(repository.findByIdForUpdate(2L)).thenReturn(Optional.of(athlete));
             when(athleteRegistrationRepository.existsByAthleteIdAndStatusIn(2L, RegistrationStatus.OCCUPY_SLOT))
                     .thenReturn(false);
 
@@ -543,7 +661,7 @@ class AthleteServiceTest {
         @Test
         @DisplayName("should throw not found when the athlete does not exist")
         void shouldThrowNotFoundWhenAthleteDoesNotExist() {
-            when(repository.findById(99L)).thenReturn(Optional.empty());
+            when(repository.findByIdForUpdate(99L)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.hardDelete(99L))
                     .isInstanceOf(AthleteNotFoundException.class);

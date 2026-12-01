@@ -113,7 +113,7 @@ public class CompetitionService {
     }
 
     private Modality findModality(Long id) {
-        Modality modality = modalityRepository.findById(id)
+        Modality modality = modalityRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ModalityNotFoundException("Modality not found"));
         if (modality.getStatus() != ModalityStatus.ACTIVE) {
             throw new InactiveModalityException("Modality is inactive and cannot be linked to a competition");

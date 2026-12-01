@@ -34,6 +34,7 @@ import br.gov.quixada.sports.registration.exception.InvalidStatusTransitionExcep
 import br.gov.quixada.sports.registration.exception.LastActiveAthleteException;
 import br.gov.quixada.sports.registration.exception.RosterLimitExceededException;
 import br.gov.quixada.sports.modality.exception.InactiveModalityException;
+import br.gov.quixada.sports.modality.exception.ModalityAlreadyExistsException;
 import br.gov.quixada.sports.modality.exception.ModalityNotFoundException;
 import br.gov.quixada.sports.match.exception.InvalidMatchException;
 import br.gov.quixada.sports.match.exception.MatchNotFoundException;
@@ -45,6 +46,7 @@ import br.gov.quixada.sports.security.auth.exception.TooManyAttemptsException;
 import br.gov.quixada.sports.security.users.exception.InvalidAuditQueryException;
 import br.gov.quixada.sports.security.users.exception.OperationNotAllowedException;
 import br.gov.quixada.sports.security.users.exception.UserNotFoundException;
+import jakarta.persistence.OptimisticLockException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
@@ -55,6 +57,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -187,6 +190,12 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(InactiveModalityException.class)
     public ResponseEntity<ApiError> handleInactiveModality(InactiveModalityException ex, HttpServletRequest request) {
+        return build(HttpStatus.CONFLICT, ex.getMessage(), request, List.of());
+    }
+
+    @ExceptionHandler(ModalityAlreadyExistsException.class)
+    public ResponseEntity<ApiError> handleModalityAlreadyExists(ModalityAlreadyExistsException ex,
+                                                                HttpServletRequest request) {
         return build(HttpStatus.CONFLICT, ex.getMessage(), request, List.of());
     }
 
@@ -347,6 +356,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiError> handleDataIntegrity(DataIntegrityViolationException ex, HttpServletRequest request) {
         return build(HttpStatus.CONFLICT, MSG_DATA_CONFLICT, request, List.of());
+    }
+
+    @ExceptionHandler({ObjectOptimisticLockingFailureException.class, OptimisticLockException.class})
+    public ResponseEntity<ApiError> handleOptimisticLock(Exception ex, HttpServletRequest request) {
+        return build(HttpStatus.CONFLICT, "Concurrent modification conflict; please retry", request, List.of());
     }
 
     @ExceptionHandler(InvalidSortPropertyException.class)

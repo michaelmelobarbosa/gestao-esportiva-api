@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -30,7 +31,8 @@ public interface CompetitionRepository extends JpaRepository<Competition, Long> 
     @EntityGraph(attributePaths = "modality")
     Optional<Competition> findById(Long id);
 
-    boolean existsByModalityIdAndStatusNotIn(Long modalityId, Collection<CompetitionStatus> statuses);
+    boolean existsByModalityIdAndStatusNotAndEndDateGreaterThanEqual(
+            Long modalityId, CompetitionStatus status, LocalDate today);
 
     List<Competition> findByStatusNotIn(Collection<CompetitionStatus> statuses);
 }

@@ -3,6 +3,7 @@ package br.gov.quixada.sports.athlete;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
+import br.gov.quixada.sports.config.ClockConfig;
 import br.gov.quixada.sports.shared.CpfUtils;
 import br.gov.quixada.sports.shared.Address;
 import br.gov.quixada.sports.shared.FullNameUtils;
@@ -111,9 +112,15 @@ public class Athlete {
         this.status = status;
     }
 
+    void setCreatedAt(LocalDateTime createdAt) {
+        this.createdAt = createdAt;
+    }
+
     @PrePersist
     private void prePersist() {
-        this.createdAt = LocalDateTime.now();
+        if (this.createdAt == null) {
+            this.createdAt = LocalDateTime.now(ClockConfig.APP_ZONE);
+        }
         if (this.cpf != null) {
             this.cpf = CpfUtils.normalize(this.cpf);
         }

@@ -65,11 +65,20 @@ public class TeamService {
 
     @Transactional
     public Team activate(Long id) {
-        Team team = findByIdOrThrowNotFound(id);
-        if (team.getClub() != null && team.getClub().getStatus() != ClubStatus.ACTIVE) {
+        Team team = repository.findByIdForUpdate(id)
+                .orElseThrow(() -> new TeamNotFoundException("Team not found"));
+        Club club = team.getClub();
+        if (club != null && club.getId() != null) {
+            club = findClub(club.getId());
+        }
+        if (club != null && club.getStatus() != ClubStatus.ACTIVE) {
             throw new InactiveClubException("Club is inactive and team cannot be activated");
         }
-        if (team.getModality() != null && team.getModality().getStatus() != ModalityStatus.ACTIVE) {
+        Modality modality = team.getModality();
+        if (modality != null && modality.getId() != null) {
+            modality = findModality(modality.getId());
+        }
+        if (modality != null && modality.getStatus() != ModalityStatus.ACTIVE) {
             throw new InactiveModalityException("Modality is inactive and team cannot be activated");
         }
         team.activate();
@@ -78,7 +87,8 @@ public class TeamService {
 
     @Transactional
     public Team deactivate(Long id) {
-        Team team = findByIdOrThrowNotFound(id);
+        Team team = repository.findByIdForUpdate(id)
+                .orElseThrow(() -> new TeamNotFoundException("Team not found"));
         if (teamRegistrationRepository.existsByTeamIdAndStatusIn(id, RegistrationStatus.OCCUPY_SLOT)) {
             throw new ActiveReferenceException("Team has active registrations and cannot be deactivated");
         }
@@ -100,12 +110,12 @@ public class TeamService {
     }
 
     private Club findClub(Long id) {
-        return clubRepository.findById(id)
+        return clubRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ClubNotFoundException("Club not found"));
     }
 
     private Modality findModality(Long id) {
-        return modalityRepository.findById(id)
+        return modalityRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ModalityNotFoundException("Modality not found"));
     }
 }

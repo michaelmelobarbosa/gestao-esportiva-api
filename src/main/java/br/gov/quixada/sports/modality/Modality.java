@@ -9,7 +9,9 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -23,7 +25,7 @@ import lombok.Setter;
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 @Builder
 @Entity
-@Table(name = "db_modality")
+@Table(name = "db_modality", uniqueConstraints = @UniqueConstraint(name = "uk_db_modality_name", columnNames = "name"))
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
 public class Modality {
 
@@ -55,7 +57,13 @@ public class Modality {
         if (this.status == ModalityStatus.INACTIVE) {
             throw new InactiveModalityException("Modality is inactive; reactivate it before editing");
         }
-        this.name = name;
+        this.name = name != null ? name.trim() : null;
+    }
+
+    void normalizeName() {
+        if (this.name != null) {
+            this.name = this.name.trim();
+        }
     }
 
     void setStatus(ModalityStatus status) {
@@ -64,8 +72,14 @@ public class Modality {
 
     @PrePersist
     private void prePersist() {
+        normalizeName();
         if (this.status == null) {
             this.status = ModalityStatus.ACTIVE;
         }
+    }
+
+    @PreUpdate
+    private void preUpdate() {
+        normalizeName();
     }
 }
