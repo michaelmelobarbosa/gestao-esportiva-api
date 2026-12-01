@@ -182,4 +182,40 @@ class RoundRobinSchedulerTest {
         var withNullId = scheduler.generate(List.of(tNull, t2, t1), false);
         assertThat(withNullId).hasSize(3);
     }
+
+    @Test
+    @DisplayName("should balance home and away matches in single round-robin for 2 to 12 teams")
+    void shouldBalanceHomeAndAwayInSingleRoundRobinForTwoToTwelveTeams() {
+        for (int n = 2; n <= 12; n++) {
+            var teams = registrations(n);
+            var pairings = scheduler.generate(teams, false);
+
+            assertRoundRobinInvariants(teams, pairings, false);
+
+            Map<Long, Integer> homeCounts = new HashMap<>();
+            Map<Long, Integer> awayCounts = new HashMap<>();
+            for (ScheduledPairing pairing : pairings) {
+                homeCounts.merge(pairing.home().getId(), 1, Integer::sum);
+                awayCounts.merge(pairing.away().getId(), 1, Integer::sum);
+            }
+
+            for (TeamRegistration team : teams) {
+                int home = homeCounts.getOrDefault(team.getId(), 0);
+                int away = awayCounts.getOrDefault(team.getId(), 0);
+                if (n % 2 != 0) {
+                    int expected = (n - 1) / 2;
+                    assertThat(home)
+                            .as("Odd n=%d team %d home count", n, team.getId())
+                            .isEqualTo(expected);
+                    assertThat(away)
+                            .as("Odd n=%d team %d away count", n, team.getId())
+                            .isEqualTo(expected);
+                } else {
+                    assertThat(Math.abs(home - away))
+                            .as("Even n=%d team %d home=%d away=%d imbalance", n, team.getId(), home, away)
+                            .isLessThanOrEqualTo(1);
+                }
+            }
+        }
+    }
 }

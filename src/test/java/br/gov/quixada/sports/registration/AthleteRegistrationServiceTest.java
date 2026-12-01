@@ -276,6 +276,50 @@ class AthleteRegistrationServiceTest {
         }
 
         @Test
+        @DisplayName("should evaluate athlete age against competition startDate instead of registration date")
+        void shouldEvaluateAgeAgainstCompetitionStartDate() {
+            Competition futureStartCompetition = Competition.builder()
+                    .id(1L)
+                    .name("Test Cup")
+                    .startDate(LocalDate.of(2026, 8, 1))
+                    .status(CompetitionStatus.REGISTRATION_OPEN)
+                    .build();
+            Category category = Category.builder()
+                    .id(2L)
+                    .name("Sub-20")
+                    .minAge(18)
+                    .maxAge(20)
+                    .competition(futureStartCompetition)
+                    .status(br.gov.quixada.sports.category.CategoryStatus.ACTIVE)
+                    .build();
+            TeamRegistration teamRegistration = TeamRegistration.builder()
+                    .id(1L)
+                    .competition(futureStartCompetition)
+                    .status(RegistrationStatus.PENDING)
+                    .category(category)
+                    .team(aTeam(3L, 10L))
+                    .build();
+
+            // Clock is 2026-06-15; competition starts 2026-08-01.
+            // Athlete born 2005-07-01 is 20 on registration date, but 21 on competition startDate -> rejected.
+            Athlete agingOutAthlete = anAthlete(LocalDate.of(2005, 7, 1));
+            when(teamRegistrationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(teamRegistration));
+            when(athleteRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(agingOutAthlete));
+
+            assertThatThrownBy(() -> service.save(AthleteRegistration.builder().jerseyNumber("10").build(), 1L, 2L))
+                    .isInstanceOf(AthleteOutsideCategoryException.class)
+                    .hasMessage("Athlete age is outside the category age range");
+
+            // Athlete born 2008-07-01 is 17 on registration date, but turns 18 before competition startDate -> accepted.
+            Athlete agingInAthlete = anAthlete(LocalDate.of(2008, 7, 1));
+            when(athleteRepository.findByIdForUpdate(3L)).thenReturn(Optional.of(agingInAthlete));
+            when(repository.saveAndFlush(any(AthleteRegistration.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+            AthleteRegistration saved = service.save(AthleteRegistration.builder().jerseyNumber("11").build(), 1L, 3L);
+            assertThat(saved.getStatus()).isEqualTo(RegistrationStatus.PENDING);
+        }
+
+        @Test
         @DisplayName("should skip the age validation when the athlete has no birth date")
         void shouldSaveWhenBirthDateIsNull() {
             TeamRegistration teamRegistration = aTeamRegistration(aCategory(2L, 30, 40));

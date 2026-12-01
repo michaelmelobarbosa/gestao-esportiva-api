@@ -18,9 +18,9 @@ All planned roadmap items in `src/main/java/br/gov/quixada/sports/iterations/pen
   - Disabled duplicate Servlet registration for `JwtAuthenticationFilter`, unified `RefreshTokenService` `401` messages, moved standings match filtering into `MatchRepository`, added `@Positive` on create DTO FKs & filter params, unified `409 Conflict` exceptions in `AthleteRegistrationService`, replaced N+1 `TeamRegistrationService#cancelByCompetition` with bulk JPQL updates, and updated `AGENTS.md`.
 
 ### Last Verified Test Run
-- **Profile:** `test` (H2 in-memory, `MODE=MySQL`)
-- **Result:** `Tests run: 657, Failures: 0, Errors: 0, Skipped: 4`
-- **Skipped:** 4 tests in `src/test/java/br/gov/quixada/sports/integration/MySqlFlywayAndConstraintsTest.java` (skipped automatically because local Docker daemon was offline).
+- **Profile:** `test` (H2 in-memory, `MODE=MySQL`) via `./mvnw clean verify`
+- **Result:** `Tests run: 666, Failures: 0, Errors: 0, Skipped: 6`
+- **Skipped:** 6 tests in `src/test/java/br/gov/quixada/sports/integration/MySqlFlywayAndConstraintsTest.java` (skipped automatically because Docker is not installed/running on this host).
 
 ---
 
@@ -54,27 +54,24 @@ All planned roadmap items in `src/main/java/br/gov/quixada/sports/iterations/pen
 ### A. Technical / Operational (Recommended Before `main` / Production)
 
 1. **Validate `V27` and `V28` against real MySQL 8.4 (Docker / Testcontainers):**
-   - Run with an active Docker daemon:
+   - `MySqlFlywayAndConstraintsTest` has been expanded with tests #5 (`V27` conditional uniques `uk_team_registration_competition_team_active`, `uk_category_competition_age_active`) and #6 (`V28` `uk_db_modality_name` and `db_users.version` optimistic lock).
+   - Still pending execution on a host with an active Docker daemon:
      ```bash
      ./mvnw -Dtest=MySqlFlywayAndConstraintsTest test
      ```
-   - Recommended test expansion in `src/test/java/br/gov/quixada/sports/integration/MySqlFlywayAndConstraintsTest.java`:
-     - Verify `V27` conditional uniques (`uk_team_registration_competition_team_active`, `uk_category_competition_age_active`) allow reuse after `CANCELED`/`REJECTED`/`INACTIVE`.
-     - Verify `V28` (`db_users.version` optimistic lock conflict and `uk_db_modality_name` unique constraint).
-2. **Production startup guard for default `SUPERADMIN` seed password (`V11` / `V17`):**
-   - `V11__seed_admin_user.sql` seeds `admin@quixada.gov.br` with a known public password (`admin@123`), promoted to `SUPERADMIN` by `V17__promote_seed_superadmin.sql`.
-   - Add an `ApplicationRunner` active only on `@Profile("prod")` (or configurable toggle) that checks `userRepository.findByEmail("admin@quixada.gov.br")`: if found and `passwordEncoder.matches(SEED_PASSWORD, user.getPassword())`, fail startup cleanly with an actionable error directing the operator to `docs/operacao/superadmin-recovery.md` (`superadmin-reset` profile). Add unit tests covering unrotated seed password vs rotated password.
+2. **Production startup guard for default `SUPERADMIN` seed password (`V11` / `V17`) — Completed:**
+   - Implemented `ProdSuperadminPasswordGuard` (`@Profile("prod & !superadmin-reset")`) failing startup cleanly if `admin@quixada.gov.br` still matches `admin@123`, directing operators to `docs/operacao/superadmin-recovery.md`. Covered by `ProdSuperadminPasswordGuardTest` (4 tests).
 
-### B. Product / Business Rule Decisions (Optional — Confirm With User First)
+### B. Product / Business Rule Decisions (Optional)
 
-1. **Athlete eligibility age reference date:**
-   - Currently `AthleteRegistrationService#validateAge` calculates age with `LocalDate.now(clock)` (registration date). Decide whether eligibility should instead be anchored to `competition.getStartDate()` (or Jan 1 / Dec 31 of `competition.getYear()`). Note `AthleteService#update` (`validateBirthDateAgainstActiveRegistrations`) uses the same rule and must stay aligned.
-2. **Roster substitution when `APPROVED` and `minAthletes == maxAthletes`:**
-   - Currently removing an athlete is blocked at `<= minAthletes`, and adding a replacement first is blocked at `>= maxAthletes`. Decide if a dedicated swap endpoint (`POST .../swap`) or temporary slot semantics are needed.
-3. **Match schedule conflict buffer:**
-   - `MatchRepository#existsScheduleConflict` currently rejects only exact equal `scheduledAt` timestamps for the same team registration. Decide if a minimum gap (e.g., configurable duration such as 2 hours) should be enforced.
-4. **Single round-robin home/away balance (`RoundRobinScheduler`):**
-   - For odd team counts `>= 5` in single round-robin, `RoundRobinScheduler` currently yields `3H/1A` vs `1H/3A` split for some teams (double round-robin is symmetric). Decide if single round-robin alternating home/away assignment should be balanced for odd counts.
+1. **Athlete eligibility age reference date — Completed:**
+   - Anchored to `competition.getStartDate()` (falling back to `LocalDate.now(clock)` when null) in both `AthleteRegistrationService#validateAge` and `AthleteService#validateBirthDateAgainstActiveRegistrations`, with unit tests in `AthleteRegistrationServiceTest` and `AthleteServiceTest`.
+2. **Roster substitution when `APPROVED` and `minAthletes == maxAthletes` — Deferred:**
+   - Kept as-is per user decision.
+3. **Match schedule conflict buffer — Deferred:**
+   - Kept as exact `scheduledAt` equality per user decision.
+4. **Single round-robin home/away balance (`RoundRobinScheduler`) — Verified & Covered:**
+   - Verified mathematically and locked in with `RoundRobinSchedulerTest#shouldBalanceHomeAndAwayInSingleRoundRobinForTwoToTwelveTeams` (`n = 2..12`): exact `(n - 1) / 2` home/away for odd `n` and `|H - A| <= 1` for even `n`.
 
 ---
 

@@ -71,7 +71,7 @@ public class AthleteRegistrationService {
         validateSlots(teamRegistrationId, teamRegistration.getCompetition().getId(), athleteId,
                 registration.getJerseyNumber(), null);
         validateRosterCeiling(teamRegistrationId, teamRegistration.getCategory(), false);
-        validateAge(athlete, teamRegistration.getCategory());
+        validateAge(athlete, teamRegistration.getCategory(), teamRegistration.getCompetition());
 
         registration.setTeamRegistration(teamRegistration);
         registration.setAthlete(athlete);
@@ -173,7 +173,7 @@ public class AthleteRegistrationService {
                 registration.getAthlete().getId(), registration.getJerseyNumber(), registration.getId());
         validateRosterCeiling(teamRegistration.getId(), teamRegistration.getCategory(),
                 registration.getStatus().occupiesSlot());
-        validateAge(registration.getAthlete(), teamRegistration.getCategory());
+        validateAge(registration.getAthlete(), teamRegistration.getCategory(), teamRegistration.getCompetition());
     }
 
     private void validateRosterCeiling(Long teamRegistrationId, Category category, boolean alreadyOccupiesSlot) {
@@ -295,9 +295,12 @@ public class AthleteRegistrationService {
         }
     }
 
-    private void validateAge(Athlete athlete, Category category) {
+    private void validateAge(Athlete athlete, Category category, Competition competition) {
         if (athlete.getBirthDate() == null) return;
-        int age = Period.between(athlete.getBirthDate(), LocalDate.now(clock)).getYears();
+        LocalDate referenceDate = (competition != null && competition.getStartDate() != null)
+                ? competition.getStartDate()
+                : LocalDate.now(clock);
+        int age = Period.between(athlete.getBirthDate(), referenceDate).getYears();
         if (age < category.getMinAge() || age > category.getMaxAge()) {
             throw new AthleteOutsideCategoryException("Athlete age is outside the category age range");
         }

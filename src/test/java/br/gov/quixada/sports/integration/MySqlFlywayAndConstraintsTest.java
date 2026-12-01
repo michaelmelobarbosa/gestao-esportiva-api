@@ -7,7 +7,9 @@ import br.gov.quixada.sports.athlete.AthleteStatus;
 import br.gov.quixada.sports.athlete.exception.CpfAlreadyRegisteredException;
 import br.gov.quixada.sports.category.Category;
 import br.gov.quixada.sports.category.CategoryRepository;
+import br.gov.quixada.sports.category.CategoryService;
 import br.gov.quixada.sports.category.CategoryStatus;
+import br.gov.quixada.sports.category.exception.DuplicateCategoryException;
 import br.gov.quixada.sports.club.Club;
 import br.gov.quixada.sports.club.ClubRepository;
 import br.gov.quixada.sports.club.ClubStatus;
@@ -16,15 +18,19 @@ import br.gov.quixada.sports.competition.CompetitionRepository;
 import br.gov.quixada.sports.competition.CompetitionStatus;
 import br.gov.quixada.sports.modality.Modality;
 import br.gov.quixada.sports.modality.ModalityRepository;
+import br.gov.quixada.sports.modality.ModalityService;
 import br.gov.quixada.sports.modality.ModalityStatus;
+import br.gov.quixada.sports.modality.exception.ModalityAlreadyExistsException;
 import br.gov.quixada.sports.registration.AthleteRegistration;
 import br.gov.quixada.sports.registration.AthleteRegistrationRepository;
 import br.gov.quixada.sports.registration.AthleteRegistrationService;
 import br.gov.quixada.sports.registration.RegistrationStatus;
 import br.gov.quixada.sports.registration.TeamRegistration;
 import br.gov.quixada.sports.registration.TeamRegistrationRepository;
+import br.gov.quixada.sports.registration.TeamRegistrationService;
 import br.gov.quixada.sports.registration.exception.AthleteAlreadyRegisteredException;
 import br.gov.quixada.sports.registration.exception.JerseyNumberAlreadyUsedException;
+import br.gov.quixada.sports.registration.exception.TeamAlreadyRegisteredException;
 import br.gov.quixada.sports.security.auth.AuthService;
 import br.gov.quixada.sports.security.auth.UserRepository;
 import br.gov.quixada.sports.security.auth.exception.EmailAlreadyRegisteredException;
@@ -43,6 +49,8 @@ import br.gov.quixada.sports.team.TeamStatus;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 import java.time.LocalDate;
 
@@ -90,6 +98,15 @@ public class MySqlFlywayAndConstraintsTest extends AbstractMySqlIntegrationTest 
 
     @Autowired
     private RefreshTokenService refreshTokenService;
+
+    @Autowired
+    private CategoryService categoryService;
+
+    @Autowired
+    private TeamRegistrationService teamRegistrationService;
+
+    @Autowired
+    private ModalityService modalityService;
 
     @Test
     @DisplayName("1. Flyway applied migrations cleanly and seeded superadmin exists with tokenVersion == 0")
@@ -206,6 +223,74 @@ public class MySqlFlywayAndConstraintsTest extends AbstractMySqlIntegrationTest 
         // Reusing the rotated (revoked) token fails
         assertThatThrownBy(() -> refreshTokenService.rotate(rawToken))
                 .isInstanceOf(InvalidRefreshTokenException.class);
+    }
+
+    @Test
+    @DisplayName("5. V27 conditional uniques block duplicates while active and allow reuse after cancellation or deactivation")
+    void v27ConditionalUniquesBlockDuplicatesAndAllowReuseInRealMySql() {
+        Modality modality = createPersistedModality("Futsal V27");
+        Competition competition = createPersistedCompetition("Copa Quixadá V27", modality);
+        Category category = createPersistedCategory("Adulto V27", competition);
+        Club club = createPersistedClub("Clube Quixadá V27");
+        Team team = createPersistedTeam("Estrela V27", club, modality);
+
+        TeamRegistration reg1 = teamRegistrationService.save(
+                TeamRegistration.builder().build(), competition.getId(), category.getId(), team.getId());
+        assertThat(reg1.getStatus()).isEqualTo(RegistrationStatus.PENDING);
+
+        assertThatThrownBy(() -> teamRegistrationService.save(
+                TeamRegistration.builder().build(), competition.getId(), category.getId(), team.getId()))
+                .isInstanceOf(TeamAlreadyRegisteredException.class);
+
+        TeamRegistration canceled = teamRegistrationService.changeStatus(reg1.getId(), RegistrationStatus.CANCELED);
+        assertThat(canceled.getStatus()).isEqualTo(RegistrationStatus.CANCELED);
+
+        TeamRegistration reg2 = teamRegistrationService.save(
+                TeamRegistration.builder().build(), competition.getId(), category.getId(), team.getId());
+        assertThat(reg2.getStatus()).isEqualTo(RegistrationStatus.PENDING);
+
+        Category cat1 = categoryService.save(
+                Category.builder().name("Sub-25 A").minAge(18).maxAge(25).build(), competition.getId());
+        assertThat(cat1.getStatus()).isEqualTo(CategoryStatus.ACTIVE);
+
+        assertThatThrownBy(() -> categoryService.save(
+                Category.builder().name("Sub-25 B").minAge(18).maxAge(25).build(), competition.getId()))
+                .isInstanceOf(DuplicateCategoryException.class);
+
+        categoryService.deactivate(cat1.getId());
+
+        Category cat2 = categoryService.save(
+                Category.builder().name("Sub-25 C").minAge(18).maxAge(25).build(), competition.getId());
+        assertThat(cat2.getStatus()).isEqualTo(CategoryStatus.ACTIVE);
+    }
+
+    @Test
+    @DisplayName("6. V28 enforces unique modality names and optimistic locking on db_users.version")
+    void v28EnforcesUniqueModalityNamesAndUserOptimisticLocking() {
+        Modality savedModality = modalityService.save(Modality.builder().name("Volei V28").build());
+        assertThat(savedModality.getName()).isEqualTo("Volei V28");
+
+        assertThatThrownBy(() -> modalityService.save(Modality.builder().name("  Volei V28  ").build()))
+                .isInstanceOf(ModalityAlreadyExistsException.class);
+
+        assertThatThrownBy(() -> modalityRepository.saveAndFlush(
+                Modality.builder().name("Volei V28").status(ModalityStatus.ACTIVE).build()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        authService.register(new RegisterRequest("optimistic", "optimistic@quixada.gov.br", "password123"));
+        User created = userRepository.findByEmail("optimistic@quixada.gov.br")
+                .orElseThrow(() -> new AssertionError("Optimistic test user not found"));
+
+        User copy1 = userRepository.findById(created.getId()).orElseThrow();
+        User copy2 = userRepository.findById(created.getId()).orElseThrow();
+
+        copy1.setUsername("first-writer");
+        User updated = userRepository.saveAndFlush(copy1);
+        assertThat(updated.getVersion()).isEqualTo(1L);
+
+        copy2.setUsername("second-writer");
+        assertThatThrownBy(() -> userRepository.saveAndFlush(copy2))
+                .isInstanceOf(ObjectOptimisticLockingFailureException.class);
     }
 
     private Athlete buildAthlete(String fullName, String cpf) {

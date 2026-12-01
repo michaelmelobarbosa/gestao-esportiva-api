@@ -177,7 +177,10 @@ public class AthleteService {
                 throw new AthleteOutsideCategoryException(
                         "Athlete birth date is required while enrolled in active registrations");
             }
-            int age = Period.between(newBirthDate, today).getYears();
+            LocalDate referenceDate = (tr.getCompetition() != null && tr.getCompetition().getStartDate() != null)
+                    ? tr.getCompetition().getStartDate()
+                    : today;
+            int age = Period.between(newBirthDate, referenceDate).getYears();
             if (age < category.getMinAge() || age > category.getMaxAge()) {
                 throw new AthleteOutsideCategoryException(
                         "Athlete birth date violates the age range of an active registration ("

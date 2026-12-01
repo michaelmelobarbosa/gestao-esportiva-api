@@ -537,6 +537,48 @@ class AthleteServiceTest {
 
             assertThat(result.getBirthDate()).isEqualTo(LocalDate.of(1990, 5, 5));
         }
+
+        @Test
+        @Order(24)
+        @DisplayName("should evaluate birthDate update against competition startDate")
+        void shouldEvaluateBirthDateUpdateAgainstCompetitionStartDate() {
+            Athlete existing = anAthlete(AthleteStatus.ACTIVE); // 2000-01-01
+            when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(existing));
+
+            Competition openComp = Competition.builder()
+                    .startDate(LocalDate.of(2026, 8, 1))
+                    .status(CompetitionStatus.REGISTRATION_OPEN)
+                    .build();
+            Category category = Category.builder()
+                    .name("Sub-20")
+                    .minAge(18)
+                    .maxAge(20)
+                    .competition(openComp)
+                    .build();
+            TeamRegistration teamRegistration = TeamRegistration.builder()
+                    .competition(openComp)
+                    .category(category)
+                    .build();
+            AthleteRegistration activeRegistration = AthleteRegistration.builder()
+                    .teamRegistration(teamRegistration)
+                    .status(RegistrationStatus.APPROVED)
+                    .build();
+            when(athleteRegistrationRepository.findByAthleteIdAndStatusIn(1L, RegistrationStatus.OCCUPY_SLOT))
+                    .thenReturn(List.of(activeRegistration));
+
+            // Clock is 2026-06-15. 2005-07-01 is 20 today (inside 18..20), but 21 on 2026-08-01 -> rejected.
+            Athlete updateRequest = Athlete.builder()
+                    .fullName("Novo Name")
+                    .birthDate(LocalDate.of(2005, 7, 1))
+                    .address(new Address("B Street", "20", "Neighborhood Novo", "Fortaleza", "60000-000"))
+                    .phone("88888888888")
+                    .gender(Gender.FEMALE)
+                    .build();
+
+            assertThatThrownBy(() -> service.update(1L, updateRequest))
+                    .isInstanceOf(AthleteOutsideCategoryException.class)
+                    .hasMessageContaining("Sub-20");
+        }
     }
 
     @Nested

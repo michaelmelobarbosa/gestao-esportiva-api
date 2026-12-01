@@ -189,14 +189,14 @@
 > Full context, preserved architectural invariants, and resume instructions live in [`audit-handoff.md`](audit-handoff.md).
 
 ### Open Technical / Operational Items
-- [ ] Run `MySqlFlywayAndConstraintsTest` against real MySQL 8.4 with Docker active (and extend coverage for `V27` conditional uniques and `V28` `@Version` / `uk_db_modality_name`).
-- [ ] Add `@Profile("prod")` startup guard rejecting startup if the `V11`/`V17` seed `SUPERADMIN` password has not been rotated.
+- [ ] Run `MySqlFlywayAndConstraintsTest` against real MySQL 8.4 with Docker active (`V27`/`V28` test cases are already added — 6 tests total — awaiting execution on a Docker-enabled host).
+- [x] Add `@Profile("prod & !superadmin-reset")` startup guard (`ProdSuperadminPasswordGuard`) rejecting startup if the `V11`/`V17` seed `SUPERADMIN` password has not been rotated.
 
 ### Open Product / Business Rule Decisions (Optional)
-- [ ] Athlete age cutoff reference date (`LocalDate.now(clock)` vs `competition.getStartDate()` / competition year).
-- [ ] Fixed-roster (`minAthletes == maxAthletes`) substitution flow for already-`APPROVED` teams.
-- [ ] Minimum time buffer between matches in `MatchRepository#existsScheduleConflict` (currently exact `scheduledAt` equality only).
-- [ ] Single round-robin home/away balance in `RoundRobinScheduler` for odd team counts `>= 5`.
+- [x] Athlete age cutoff reference date: anchored to `competition.getStartDate()` (falling back to `LocalDate.now(clock)` when `startDate` is null) in both `AthleteRegistrationService#validateAge` and `AthleteService#validateBirthDateAgainstActiveRegistrations`.
+- [ ] Fixed-roster (`minAthletes == maxAthletes`) substitution flow for already-`APPROVED` teams (deferred / kept as-is per product decision).
+- [ ] Minimum time buffer between matches in `MatchRepository#existsScheduleConflict` (deferred / kept as exact `scheduledAt` equality per product decision).
+- [x] Single round-robin home/away balance in `RoundRobinScheduler` for odd team counts `>= 5` (verified and locked in by `RoundRobinSchedulerTest#shouldBalanceHomeAndAwayInSingleRoundRobinForTwoToTwelveTeams` covering `n = 2..12`: exact `(n - 1) / 2` home and away for odd `n`, `|H - A| <= 1` for even `n`).
 
 ## Blockers / decisions required before implementing
-- Roadmap items: none. Pending items above depend either on an active Docker daemon (MySQL 8.4 Testcontainers check) or product confirmation for optional rules.
+- Remaining open item (`MySqlFlywayAndConstraintsTest` execution) requires an active Docker daemon.
