@@ -161,15 +161,11 @@ public class TeamRegistrationService {
 
     @Transactional
     public void cancelByCompetition(Long competitionId) {
-        List<TeamRegistration> registrations = repository.findByCompetitionId(competitionId);
-        for (TeamRegistration registration : registrations) {
-            if (registration.getStatus() == RegistrationStatus.CANCELED
-                    || registration.getStatus() == RegistrationStatus.REJECTED) {
-                continue;
-            }
-            registration.changeStatus(RegistrationStatus.CANCELED, LocalDateTime.now(clock));
-            cascadeAthleteStatuses(registration.getId(), RegistrationStatus.CANCELED);
-        }
+        LocalDateTime now = LocalDateTime.now(clock);
+        athleteRegistrationRepository.cancelByCompetition(
+                competitionId, RegistrationStatus.OCCUPY_SLOT, RegistrationStatus.CANCELED, now);
+        repository.cancelByCompetition(
+                competitionId, RegistrationStatus.OCCUPY_SLOT, RegistrationStatus.CANCELED, now);
     }
 
     private void revalidateReactivation(TeamRegistration registration) {

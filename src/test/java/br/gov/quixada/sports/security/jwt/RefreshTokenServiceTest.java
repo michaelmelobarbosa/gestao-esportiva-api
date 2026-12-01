@@ -138,7 +138,7 @@ class RefreshTokenServiceTest {
 
         assertThatThrownBy(() -> service.rotate(reusedRaw))
                 .isInstanceOf(InvalidRefreshTokenException.class)
-                .hasMessage("Refresh token has been revoked");
+                .hasMessage("Invalid or expired refresh token");
 
         verify(userRepository).incrementTokenVersionById(user.getId());
         verify(userRepository, never()).saveAndFlush(any(User.class));
@@ -162,7 +162,7 @@ class RefreshTokenServiceTest {
 
         assertThatThrownBy(() -> service.rotate(expiredRaw))
                 .isInstanceOf(InvalidRefreshTokenException.class)
-                .hasMessage("Refresh token has expired");
+                .hasMessage("Invalid or expired refresh token");
 
         assertThat(expiredToken.isRevoked()).isTrue();
         assertThat(expiredToken.getRevokedAt()).isEqualTo(now);
@@ -186,7 +186,7 @@ class RefreshTokenServiceTest {
 
         assertThatThrownBy(() -> service.rotate(raw))
                 .isInstanceOf(InvalidRefreshTokenException.class)
-                .hasMessage("User account is inactive");
+                .hasMessage("Invalid or expired refresh token");
 
         assertThat(token.isRevoked()).isTrue();
         verify(repository).save(token);

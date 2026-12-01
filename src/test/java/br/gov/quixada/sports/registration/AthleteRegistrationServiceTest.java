@@ -19,7 +19,9 @@ import java.util.Optional;
 import br.gov.quixada.sports.athlete.Athlete;
 import br.gov.quixada.sports.athlete.AthleteRepository;
 import br.gov.quixada.sports.athlete.exception.AthleteNotFoundException;
+import br.gov.quixada.sports.athlete.exception.InactiveAthleteException;
 import br.gov.quixada.sports.category.Category;
+import br.gov.quixada.sports.category.exception.InactiveCategoryException;
 import br.gov.quixada.sports.competition.Competition;
 import br.gov.quixada.sports.competition.CompetitionStatus;
 import br.gov.quixada.sports.competition.exception.CompetitionNotEditableException;
@@ -28,6 +30,7 @@ import br.gov.quixada.sports.registration.exception.AthleteOutsideCategoryExcept
 import br.gov.quixada.sports.registration.exception.AthleteAlreadyRegisteredException;
 import br.gov.quixada.sports.registration.exception.AthleteRegistrationNotFoundException;
 import br.gov.quixada.sports.registration.exception.LastActiveAthleteException;
+import br.gov.quixada.sports.registration.exception.RegistrationClosedException;
 import br.gov.quixada.sports.registration.exception.RosterLimitExceededException;
 import br.gov.quixada.sports.registration.exception.InvalidRegistrationException;
 import br.gov.quixada.sports.registration.exception.TeamRegistrationNotFoundException;
@@ -449,6 +452,29 @@ class AthleteRegistrationServiceTest {
     class BusinessRules {
 
         @Test
+        @DisplayName("should throw RegistrationClosedException when competition registration is not open")
+        void shouldBlockWhenRegistrationClosed() {
+            Competition closedCompetition = Competition.builder().id(1L).name("Copa")
+                    .status(CompetitionStatus.REGISTRATION_CLOSED).build();
+            Category category = Category.builder()
+                    .id(2L).name("Sub-20").minAge(18).maxAge(40)
+                    .competition(closedCompetition)
+                    .status(br.gov.quixada.sports.category.CategoryStatus.ACTIVE)
+                    .build();
+            TeamRegistration teamRegistration = TeamRegistration.builder()
+                    .id(1L).competition(closedCompetition).category(category)
+                    .team(aTeam(3L, 10L)).status(RegistrationStatus.PENDING)
+                    .build();
+            Athlete athlete = anAthlete(LocalDate.of(2000, 6, 15));
+            when(teamRegistrationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(teamRegistration));
+            when(athleteRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(athlete));
+
+            assertThatThrownBy(() -> service.save(AthleteRegistration.builder().jerseyNumber("10").build(), 1L, 2L))
+                    .isInstanceOf(RegistrationClosedException.class)
+                    .hasMessage("Competition registration is not open");
+        }
+
+        @Test
         @DisplayName("should block registering an inactive athlete")
         void shouldBlockInactiveAthlete() {
             TeamRegistration teamRegistration = aTeamRegistration(aCategory(2L, 18, 40));
@@ -461,7 +487,7 @@ class AthleteRegistrationServiceTest {
             when(athleteRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(athlete));
 
             assertThatThrownBy(() -> service.save(AthleteRegistration.builder().jerseyNumber("10").build(), 1L, 2L))
-                    .isInstanceOf(InvalidRegistrationException.class)
+                    .isInstanceOf(InactiveAthleteException.class)
                     .hasMessage("An inactive athlete cannot be registered");
         }
 
@@ -484,7 +510,7 @@ class AthleteRegistrationServiceTest {
             when(athleteRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(athlete));
 
             assertThatThrownBy(() -> service.save(AthleteRegistration.builder().jerseyNumber("10").build(), 1L, 2L))
-                    .isInstanceOf(InvalidRegistrationException.class)
+                    .isInstanceOf(InactiveCategoryException.class)
                     .hasMessage("An inactive category cannot receive registrations");
         }
 

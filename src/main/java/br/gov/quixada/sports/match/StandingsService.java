@@ -59,7 +59,8 @@ public class StandingsService {
                         competitionId, categoryId, RegistrationStatus.APPROVED)
                 .forEach(registration -> rows.put(registration.getId(), new StandingRow(registration)));
 
-        List<Match> matches = repository.findByCompetitionAndCategory(competitionId, categoryId);
+        List<Match> matches = repository.findCompletedWithScoreByCompetitionAndCategory(
+                competitionId, categoryId, MatchStatus.COMPLETED);
         List<Match> validMatches = matches.stream().filter(this::matchValidForStandings).toList();
 
         for (Match match : validMatches) {

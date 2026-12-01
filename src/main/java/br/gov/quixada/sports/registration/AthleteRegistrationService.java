@@ -4,8 +4,10 @@ import br.gov.quixada.sports.athlete.Athlete;
 import br.gov.quixada.sports.athlete.AthleteRepository;
 import br.gov.quixada.sports.athlete.AthleteStatus;
 import br.gov.quixada.sports.athlete.exception.AthleteNotFoundException;
+import br.gov.quixada.sports.athlete.exception.InactiveAthleteException;
 import br.gov.quixada.sports.category.Category;
 import br.gov.quixada.sports.category.CategoryStatus;
+import br.gov.quixada.sports.category.exception.InactiveCategoryException;
 import br.gov.quixada.sports.competition.Competition;
 import br.gov.quixada.sports.competition.CompetitionStatus;
 import br.gov.quixada.sports.competition.exception.CompetitionNotEditableException;
@@ -17,6 +19,7 @@ import br.gov.quixada.sports.registration.exception.InvalidRegistrationException
 import br.gov.quixada.sports.registration.exception.JerseyNumberAlreadyUsedException;
 import br.gov.quixada.sports.registration.exception.InvalidStatusTransitionException;
 import br.gov.quixada.sports.registration.exception.LastActiveAthleteException;
+import br.gov.quixada.sports.registration.exception.RegistrationClosedException;
 import br.gov.quixada.sports.registration.exception.RosterLimitExceededException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -269,19 +272,19 @@ public class AthleteRegistrationService {
 
     private void validateActiveAthlete(Athlete athlete) {
         if (athlete.getStatus() != AthleteStatus.ACTIVE) {
-            throw new InvalidRegistrationException("An inactive athlete cannot be registered");
+            throw new InactiveAthleteException("An inactive athlete cannot be registered");
         }
     }
 
     private void validateActiveCategory(Category category) {
         if (category.getStatus() != CategoryStatus.ACTIVE) {
-            throw new InvalidRegistrationException("An inactive category cannot receive registrations");
+            throw new InactiveCategoryException("An inactive category cannot receive registrations");
         }
     }
 
     private void validateOpenCompetition(Competition competition) {
         if (competition.calculateStatus(LocalDate.now(clock)) != CompetitionStatus.REGISTRATION_OPEN) {
-            throw new InvalidRegistrationException("Competition registration is not open");
+            throw new RegistrationClosedException("Competition registration is not open");
         }
     }
 

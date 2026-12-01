@@ -17,6 +17,7 @@ public record CompetitionCreateRequest(
         @Min(value = 1900, message = "Year must be greater than or equal to 1900")
         Integer year,
         @NotNull(message = "Modality is required")
+        @Positive(message = "Modality ID must be positive")
         Long modalityId,
         @NotNull(message = "Registration start date is required")
         LocalDate registrationStartDate,

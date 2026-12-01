@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -60,6 +61,22 @@ public interface AthleteRegistrationRepository extends JpaRepository<AthleteRegi
 
     boolean existsByTeamRegistrationCompetitionIdAndAthleteIdAndStatusIn(Long competitionId, Long athleteId,
                                                                       Collection<RegistrationStatus> statuses);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update AthleteRegistration ar
+            set ar.status = :canceled, ar.canceledAt = :canceledAt
+            where ar.teamRegistration.id in (
+                select tr.id from TeamRegistration tr
+                where tr.competition.id = :competitionId
+                  and tr.status in :occupyingStatuses
+            )
+              and ar.status in :occupyingStatuses
+            """)
+    int cancelByCompetition(@Param("competitionId") Long competitionId,
+                            @Param("occupyingStatuses") Collection<RegistrationStatus> occupyingStatuses,
+                            @Param("canceled") RegistrationStatus canceled,
+                            @Param("canceledAt") LocalDateTime canceledAt);
 
     boolean existsByTeamRegistrationIdAndAthleteIdAndIdNotAndStatusIn(Long teamRegistrationId, Long athleteId, Long id,
                                                                    Collection<RegistrationStatus> statuses);

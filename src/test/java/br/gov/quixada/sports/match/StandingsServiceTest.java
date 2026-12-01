@@ -89,7 +89,7 @@ class StandingsServiceTest {
         var b = registration(2L, "Team B");
         var c = registration(3L, "Team C");
 
-        when(repository.findByCompetitionAndCategory(1L, 10L)).thenReturn(List.of(
+        when(repository.findCompletedWithScoreByCompetitionAndCategory(1L, 10L, MatchStatus.COMPLETED)).thenReturn(List.of(
                 match(1L, a, b, 2, 1, MatchStatus.COMPLETED),
                 match(2L, c, a, 1, 0, MatchStatus.COMPLETED),
                 match(3L, b, c, 0, 0, MatchStatus.CANCELED)
@@ -114,7 +114,7 @@ class StandingsServiceTest {
         var a = registration(1L, "Team A");
         var b = registration(2L, "Team B");
 
-        when(repository.findByCompetitionAndCategory(1L, 10L)).thenReturn(List.of(
+        when(repository.findCompletedWithScoreByCompetitionAndCategory(1L, 10L, MatchStatus.COMPLETED)).thenReturn(List.of(
                 match(1L, a, b, 1, 1, MatchStatus.COMPLETED)
         ));
 
@@ -134,7 +134,7 @@ class StandingsServiceTest {
         var a = registration(1L, "Team A");
         var b = registration(2L, "Team B");
 
-        when(repository.findByCompetitionAndCategory(1L, 10L)).thenReturn(List.of(
+        when(repository.findCompletedWithScoreByCompetitionAndCategory(1L, 10L, MatchStatus.COMPLETED)).thenReturn(List.of(
                 match(1L, a, b, 2, 1, MatchStatus.IN_PROGRESS),
                 match(2L, a, b, 2, 1, MatchStatus.SCHEDULED)
         ));
@@ -148,7 +148,7 @@ class StandingsServiceTest {
         var approved = registration(1L, "Team A");
         when(teamRegistrationRepository.findByCompetitionIdAndCategoryIdAndStatus(
                 1L, 10L, RegistrationStatus.APPROVED)).thenReturn(List.of(approved));
-        when(repository.findByCompetitionAndCategory(1L, 10L)).thenReturn(List.of());
+        when(repository.findCompletedWithScoreByCompetitionAndCategory(1L, 10L, MatchStatus.COMPLETED)).thenReturn(List.of());
 
         var standings = service.calculate(1L, 10L);
 
@@ -196,7 +196,7 @@ class StandingsServiceTest {
         var delta = registration(4L, "Delta");
 
         // Alpha and Beta both finish with 3 pts, 1W, 0 GD, 2 GF; Beta beat Alpha 1-0
-        when(repository.findByCompetitionAndCategory(1L, 10L)).thenReturn(List.of(
+        when(repository.findCompletedWithScoreByCompetitionAndCategory(1L, 10L, MatchStatus.COMPLETED)).thenReturn(List.of(
                 match(1L, beta, alpha, 1, 0, MatchStatus.COMPLETED),
                 match(2L, alpha, gamma, 2, 1, MatchStatus.COMPLETED),
                 match(3L, delta, beta, 2, 1, MatchStatus.COMPLETED)
@@ -222,7 +222,7 @@ class StandingsServiceTest {
         );
         when(teamRegistrationRepository.findByCompetitionIdAndCategoryIdAndStatus(
                 1L, 10L, RegistrationStatus.APPROVED)).thenReturn(List.of(c, b, a));
-        when(repository.findByCompetitionAndCategory(1L, 10L)).thenReturn(matches);
+        when(repository.findCompletedWithScoreByCompetitionAndCategory(1L, 10L, MatchStatus.COMPLETED)).thenReturn(matches);
 
         var reversedInputOrder = service.calculate(1L, 10L);
 
@@ -254,7 +254,7 @@ class StandingsServiceTest {
         //   Alpha:   4 pts (0 GD, 2 GF)  -> tied with Beta in mini-table, beats Beta 1-0 recursively -> 2nd
         //   Beta:    4 pts (0 GD, 2 GF)  -> 3rd
         //   Delta:   1 pt  (-3 GD, 1 GF) -> 4th
-        when(repository.findByCompetitionAndCategory(1L, 10L)).thenReturn(List.of(
+        when(repository.findCompletedWithScoreByCompetitionAndCategory(1L, 10L, MatchStatus.COMPLETED)).thenReturn(List.of(
                 match(1L, c, d, 2, 0, MatchStatus.COMPLETED),
                 match(2L, c, a, 1, 0, MatchStatus.COMPLETED),
                 match(3L, c, b, 1, 1, MatchStatus.COMPLETED),
@@ -292,7 +292,7 @@ class StandingsServiceTest {
 
         // Zeta, Alpha, Beta all finish with 3 pts, 1W, 0 GD, 1 GF:
         // Zeta beats Alpha 1-0, Alpha beats F1 1-0, F2 beats Zeta 1-0, Beta beats F1 1-0, F2 beats Beta 1-0.
-        when(repository.findByCompetitionAndCategory(1L, 10L)).thenReturn(List.of(
+        when(repository.findCompletedWithScoreByCompetitionAndCategory(1L, 10L, MatchStatus.COMPLETED)).thenReturn(List.of(
                 match(1L, zeta, alpha, 1, 0, MatchStatus.COMPLETED),
                 match(2L, alpha, f1, 1, 0, MatchStatus.COMPLETED),
                 match(3L, f2, zeta, 1, 0, MatchStatus.COMPLETED),
@@ -332,7 +332,7 @@ class StandingsServiceTest {
 
         when(teamRegistrationRepository.findByCompetitionIdAndCategoryIdAndStatus(
                 1L, 10L, RegistrationStatus.APPROVED)).thenReturn(shuffled);
-        when(repository.findByCompetitionAndCategory(1L, 10L)).thenReturn(matches);
+        when(repository.findCompletedWithScoreByCompetitionAndCategory(1L, 10L, MatchStatus.COMPLETED)).thenReturn(matches);
 
         var standings = service.calculate(1L, 10L);
 
@@ -358,7 +358,7 @@ class StandingsServiceTest {
 
         when(teamRegistrationRepository.findByCompetitionIdAndCategoryIdAndStatus(
                 1L, 10L, RegistrationStatus.APPROVED)).thenReturn(List.of(zebra, aguia, bola));
-        when(repository.findByCompetitionAndCategory(1L, 10L)).thenReturn(List.of());
+        when(repository.findCompletedWithScoreByCompetitionAndCategory(1L, 10L, MatchStatus.COMPLETED)).thenReturn(List.of());
 
         var standings = service.calculate(1L, 10L);
 

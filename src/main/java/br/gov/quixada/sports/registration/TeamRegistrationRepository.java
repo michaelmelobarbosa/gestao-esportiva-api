@@ -6,10 +6,12 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -49,6 +51,18 @@ public interface TeamRegistrationRepository extends JpaRepository<TeamRegistrati
     @Override
     @EntityGraph(attributePaths = {"competition", "category", "team"})
     Optional<TeamRegistration> findById(Long id);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update TeamRegistration tr
+            set tr.status = :canceled, tr.canceledAt = :canceledAt
+            where tr.competition.id = :competitionId
+              and tr.status in :occupyingStatuses
+            """)
+    int cancelByCompetition(@Param("competitionId") Long competitionId,
+                            @Param("occupyingStatuses") Collection<RegistrationStatus> occupyingStatuses,
+                            @Param("canceled") RegistrationStatus canceled,
+                            @Param("canceledAt") LocalDateTime canceledAt);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""

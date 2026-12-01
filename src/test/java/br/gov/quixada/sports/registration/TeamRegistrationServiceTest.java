@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -724,5 +725,19 @@ class TeamRegistrationServiceTest {
 
             assertThat(result.getCanceledAt()).isNull();
         }
+    }
+
+    @Test
+    @DisplayName("cancelByCompetition should bulk cancel athlete registrations before team registrations")
+    void shouldBulkCancelAthleteAndTeamRegistrationsInOrder() {
+        LocalDateTime expectedNow = LocalDateTime.now(clock);
+
+        service.cancelByCompetition(1L);
+
+        var order = inOrder(athleteRegistrationRepository, repository);
+        order.verify(athleteRegistrationRepository).cancelByCompetition(
+                1L, RegistrationStatus.OCCUPY_SLOT, RegistrationStatus.CANCELED, expectedNow);
+        order.verify(repository).cancelByCompetition(
+                1L, RegistrationStatus.OCCUPY_SLOT, RegistrationStatus.CANCELED, expectedNow);
     }
 }

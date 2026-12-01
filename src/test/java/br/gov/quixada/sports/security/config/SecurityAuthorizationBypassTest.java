@@ -10,12 +10,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -33,6 +36,10 @@ class SecurityAuthorizationBypassTest {
 
     @Autowired
     private JwtService jwtService;
+
+    @Autowired
+    @Qualifier("jwtAuthenticationFilterRegistration")
+    private FilterRegistrationBean<JwtAuthenticationFilter> jwtFilterRegistration;
 
     private String userToken;
     private String adminToken;
@@ -128,5 +135,11 @@ class SecurityAuthorizationBypassTest {
         mockMvc.perform(get("/v01/users/audit")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + superadminToken))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("JwtAuthenticationFilter servlet auto-registration is disabled to avoid duplicate execution")
+    void jwtFilterServletAutoRegistrationIsDisabled() {
+        assertThat(jwtFilterRegistration.isEnabled()).isFalse();
     }
 }

@@ -32,9 +32,10 @@ public class AthleteRegistrationController {
 
     @Operation(summary = "List athlete registrations with optional team registration and status filter")
     @GetMapping
-    public ResponseEntity<Page<AthleteRegistrationSummaryResponse>> findAll(@RequestParam(required = false) Long teamRegistrationId,
-                                                                       @RequestParam(required = false) RegistrationStatus status,
-                                                                       Pageable pageable) {
+    public ResponseEntity<Page<AthleteRegistrationSummaryResponse>> findAll(
+            @RequestParam(required = false) @Positive Long teamRegistrationId,
+            @RequestParam(required = false) RegistrationStatus status,
+            Pageable pageable) {
         return ResponseEntity.ok(service.findAll(teamRegistrationId, status, pageable).map(mapper::toSummary));
     }
 

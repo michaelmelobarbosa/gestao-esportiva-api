@@ -184,4 +184,39 @@ class MatchRepositoryTest {
         assertThat(repository.existsActiveByCompetitionAndCategory(compId, catId, MatchStatus.CANCELED))
                 .isTrue();
     }
+
+    @Test
+    @DisplayName("should fetch only COMPLETED matches with non-null scores for standings")
+    void shouldFindCompletedWithScoreByCompetitionAndCategory() {
+        var scenario = scenario();
+        Long compId = scenario.competition().getId();
+        Long catId = scenario.category().getId();
+
+        var completed = entityManager.persistFlushFind(Match.builder()
+                .round(2)
+                .scheduledAt(LocalDateTime.of(2026, 3, 20, 19, 0))
+                .homeRegistration(scenario.registration())
+                .awayRegistration(scenario.registration())
+                .homeGoals(2)
+                .awayGoals(1)
+                .status(MatchStatus.COMPLETED)
+                .build());
+
+        entityManager.persistFlushFind(Match.builder()
+                .round(3)
+                .scheduledAt(LocalDateTime.of(2026, 3, 25, 19, 0))
+                .homeRegistration(scenario.registration())
+                .awayRegistration(scenario.registration())
+                .homeGoals(0)
+                .awayGoals(0)
+                .status(MatchStatus.CANCELED)
+                .build());
+
+        entityManager.clear();
+
+        List<Match> results = repository.findCompletedWithScoreByCompetitionAndCategory(
+                compId, catId, MatchStatus.COMPLETED);
+
+        assertThat(results).extracting(Match::getId).containsExactly(completed.getId());
+    }
 }

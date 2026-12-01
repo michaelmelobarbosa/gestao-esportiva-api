@@ -77,6 +77,21 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 
     @EntityGraph(attributePaths = {
             "homeRegistration", "awayRegistration",
+            "homeRegistration.team", "awayRegistration.team"})
+    @Query("""
+            select p from Match p
+            where p.homeRegistration.competition.id = :competitionId
+              and p.homeRegistration.category.id = :categoryId
+              and p.status = :status
+              and p.homeGoals is not null
+              and p.awayGoals is not null
+            """)
+    List<Match> findCompletedWithScoreByCompetitionAndCategory(@Param("competitionId") Long competitionId,
+                                                               @Param("categoryId") Long categoryId,
+                                                               @Param("status") MatchStatus status);
+
+    @EntityGraph(attributePaths = {
+            "homeRegistration", "awayRegistration",
             "homeRegistration.team", "awayRegistration.team",
             "homeRegistration.competition", "awayRegistration.competition",
             "homeRegistration.category", "awayRegistration.category"})
