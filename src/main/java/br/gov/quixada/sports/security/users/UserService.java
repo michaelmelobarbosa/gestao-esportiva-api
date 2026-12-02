@@ -1,5 +1,6 @@
 package br.gov.quixada.sports.security.users;
 
+import br.gov.quixada.sports.common.error.InvalidSortPropertyException;
 import br.gov.quixada.sports.security.auth.UserRepository;
 import br.gov.quixada.sports.security.auth.exception.EmailAlreadyRegisteredException;
 import br.gov.quixada.sports.security.jwt.RefreshTokenService;
@@ -11,15 +12,19 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
 public class UserService {
+
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of("id", "username", "email", "role", "status");
 
     private final UserRepository repository;
     private final PasswordEncoder passwordEncoder;
@@ -28,6 +33,13 @@ public class UserService {
 
     @Transactional(readOnly = true)
     public Page<User> findAll(String search, UserStatus status, Pageable pageable) {
+        if (pageable != null) {
+            for (Sort.Order order : pageable.getSort()) {
+                if (!ALLOWED_SORT_FIELDS.contains(order.getProperty())) {
+                    throw new InvalidSortPropertyException("Invalid sort property: " + order.getProperty());
+                }
+            }
+        }
         return repository.findAll(UserSpecifications.withFilters(search, status), pageable);
     }
 
@@ -83,6 +95,7 @@ public class UserService {
 
         boolean passwordChanged = request.password() != null && !request.password().isBlank();
         boolean roleChanged = user.getRole() != request.role();
+        boolean emailChanged = !user.getEmail().equalsIgnoreCase(request.email());
         var changes = describeChanges(user, request);
         user.setUsername(request.username());
         user.setEmail(request.email());
@@ -91,12 +104,12 @@ public class UserService {
         if (passwordChanged) {
             user.setPassword(passwordEncoder.encode(request.password()));
         }
-        if (passwordChanged || roleChanged) {
+        if (passwordChanged || roleChanged || emailChanged) {
             user.incrementTokenVersion();
         }
 
         var saved = saveTranslatingDuplicate(user);
-        if (passwordChanged || roleChanged) {
+        if (passwordChanged || roleChanged || emailChanged) {
             refreshTokenService.revokeAllForUser(saved);
         }
         auditService.record(actor, saved, UserAuditAction.UPDATE, changes);

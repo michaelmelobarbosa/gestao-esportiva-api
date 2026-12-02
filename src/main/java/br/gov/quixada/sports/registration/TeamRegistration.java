@@ -2,6 +2,7 @@ package br.gov.quixada.sports.registration;
 
 import br.gov.quixada.sports.category.Category;
 import br.gov.quixada.sports.competition.Competition;
+import br.gov.quixada.sports.config.ClockConfig;
 import br.gov.quixada.sports.team.Team;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -22,7 +23,6 @@ import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.LocalDateTime;
 
@@ -53,7 +53,6 @@ public class TeamRegistration {
     @JoinColumn(name = "team_id", nullable = false)
     private Team team;
 
-    @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private LocalDateTime registrationDate;
 
@@ -105,8 +104,15 @@ public class TeamRegistration {
         this.status = status;
     }
 
+    void setRegistrationDate(LocalDateTime registrationDate) {
+        this.registrationDate = registrationDate;
+    }
+
     @PrePersist
     private void prePersist() {
+        if (this.registrationDate == null) {
+            this.registrationDate = LocalDateTime.now(ClockConfig.APP_ZONE);
+        }
         if (this.status == null) {
             this.status = RegistrationStatus.PENDING;
         }

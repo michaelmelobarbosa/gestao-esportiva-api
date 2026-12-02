@@ -19,6 +19,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import br.gov.quixada.sports.common.error.InvalidSortPropertyException;
 import br.gov.quixada.sports.security.auth.UserRepository;
 import br.gov.quixada.sports.security.jwt.RefreshTokenService;
 import br.gov.quixada.sports.security.users.dto.UserCreateRequest;
@@ -154,6 +155,22 @@ class UserServiceTest {
             when(repository.saveAndFlush(target)).thenReturn(target);
 
             var request = updateRequest(target.getEmail(), null, UserRole.ADMIN);
+            var saved = service.update(actor, 2L, request);
+
+            assertThat(saved.getTokenVersion()).isEqualTo(1);
+            verify(refreshTokenService).revokeAllForUser(saved);
+        }
+
+        @Test
+        @DisplayName("should increment tokenVersion and revoke refresh tokens when email changes")
+        void shouldRevokeSessionsWhenEmailChanges() {
+            var actor = user(1L, UserRole.SUPERADMIN, UserStatus.ACTIVE);
+            var target = user(2L, UserRole.USER, UserStatus.ACTIVE);
+            when(repository.findById(2L)).thenReturn(Optional.of(target));
+            when(repository.existsByEmail("new-email@example.com")).thenReturn(false);
+            when(repository.saveAndFlush(target)).thenReturn(target);
+
+            var request = updateRequest("new-email@example.com", null, UserRole.USER);
             var saved = service.update(actor, 2L, request);
 
             assertThat(saved.getTokenVersion()).isEqualTo(1);
@@ -300,5 +317,21 @@ class UserServiceTest {
         service.changeStatus(actor, 2L, UserStatus.ACTIVE);
 
         verify(auditService, never()).record(any(), any(), any(), anyString());
+    }
+
+    @Test
+    @DisplayName("should reject sorting users by disallowed properties such as password or tokenVersion")
+    void shouldRejectDisallowedSortProperty() {
+        var passwordSort = org.springframework.data.domain.PageRequest.of(
+                0, 10, org.springframework.data.domain.Sort.by("password"));
+        var versionSort = org.springframework.data.domain.PageRequest.of(
+                0, 10, org.springframework.data.domain.Sort.by("tokenVersion"));
+
+        assertThatThrownBy(() -> service.findAll(null, null, passwordSort))
+                .isInstanceOf(InvalidSortPropertyException.class)
+                .hasMessage("Invalid sort property: password");
+        assertThatThrownBy(() -> service.findAll(null, null, versionSort))
+                .isInstanceOf(InvalidSortPropertyException.class)
+                .hasMessage("Invalid sort property: tokenVersion");
     }
 }

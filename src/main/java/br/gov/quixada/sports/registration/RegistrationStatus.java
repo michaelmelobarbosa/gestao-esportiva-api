@@ -29,7 +29,7 @@ public enum RegistrationStatus {
             case PENDING -> target == APPROVED || target == REJECTED || target == CANCELED || target == INACTIVE;
             case APPROVED -> target == CANCELED || target == INACTIVE;
             case REJECTED -> target == PENDING || target == CANCELED;
-            case INACTIVE -> target == PENDING;
+            case INACTIVE -> target == PENDING || target == CANCELED;
             case CANCELED -> false;
         };
     }

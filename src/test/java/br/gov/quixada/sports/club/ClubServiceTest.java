@@ -183,7 +183,7 @@ class ClubServiceTest {
         @DisplayName("should deactivate when ACTIVE")
         void shouldDeactivateWhenActive() {
             Club club = aClub(ClubStatus.ACTIVE);
-            when(repository.findById(1L)).thenReturn(Optional.of(club));
+            when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(club));
 
             Club result = service.deactivate(1L);
 
@@ -195,7 +195,7 @@ class ClubServiceTest {
         @DisplayName("should keep INACTIVE when already INACTIVE (idempotent)")
         void shouldKeepInactiveWhenAlreadyInactive() {
             Club club = aClub(ClubStatus.INACTIVE);
-            when(repository.findById(1L)).thenReturn(Optional.of(club));
+            when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(club));
 
             Club result = service.deactivate(1L);
 
@@ -265,7 +265,7 @@ class ClubServiceTest {
     @DisplayName("should not deactivate a club with an active team")
     void shouldNotDeactivateWithActiveTeam() {
         Club club = Club.builder().id(1L).status(ClubStatus.ACTIVE).build();
-        when(repository.findById(1L)).thenReturn(Optional.of(club));
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(club));
         when(teamRepository.existsByClubIdAndStatus(1L, TeamStatus.ACTIVE)).thenReturn(true);
 
         assertThatThrownBy(() -> service.deactivate(1L))

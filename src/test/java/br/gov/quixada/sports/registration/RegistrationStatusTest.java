@@ -25,6 +25,7 @@ class RegistrationStatusTest {
         assertThat(RegistrationStatus.PENDING.canTransitionTo(RegistrationStatus.REJECTED)).isTrue();
         assertThat(RegistrationStatus.APPROVED.canTransitionTo(RegistrationStatus.CANCELED)).isTrue();
         assertThat(RegistrationStatus.INACTIVE.canTransitionTo(RegistrationStatus.PENDING)).isTrue();
+        assertThat(RegistrationStatus.INACTIVE.canTransitionTo(RegistrationStatus.CANCELED)).isTrue();
         assertThat(RegistrationStatus.REJECTED.canTransitionTo(RegistrationStatus.PENDING)).isTrue();
     }
 

@@ -133,27 +133,25 @@ class AuthServiceTest {
     class Logout {
 
         @Test
-        @DisplayName("should increment tokenVersion, save user and revoke all refresh tokens")
+        @DisplayName("should increment tokenVersion atomically and revoke all refresh tokens")
         void shouldLogoutExistingUser() {
-            var user = new User(5L, "john", "john@example.com", "hash", UserRole.USER, UserStatus.ACTIVE);
-            when(userRepository.findById(5L)).thenReturn(Optional.of(user));
+            when(userRepository.incrementTokenVersionById(5L)).thenReturn(1);
 
             service.logout(5L);
 
-            assertThat(user.getTokenVersion()).isEqualTo(1);
-            verify(userRepository).saveAndFlush(user);
-            verify(refreshTokenService).revokeAllForUser(user);
+            verify(userRepository).incrementTokenVersionById(5L);
+            verify(refreshTokenService).revokeAllForUserId(5L);
         }
 
         @Test
         @DisplayName("should do nothing when user does not exist")
         void shouldIgnoreMissingUser() {
-            when(userRepository.findById(99L)).thenReturn(Optional.empty());
+            when(userRepository.incrementTokenVersionById(99L)).thenReturn(0);
 
             service.logout(99L);
 
-            verify(userRepository, never()).saveAndFlush(any(User.class));
-            verify(refreshTokenService, never()).revokeAllForUser(any(User.class));
+            verify(userRepository).incrementTokenVersionById(99L);
+            verify(refreshTokenService, never()).revokeAllForUserId(any());
         }
     }
 }

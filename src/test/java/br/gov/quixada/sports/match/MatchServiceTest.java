@@ -27,7 +27,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import br.gov.quixada.sports.category.Category;
 import br.gov.quixada.sports.category.CategoryRepository;
+import br.gov.quixada.sports.category.CategoryStatus;
 import br.gov.quixada.sports.category.exception.CategoryNotFoundException;
+import br.gov.quixada.sports.category.exception.InactiveCategoryException;
 import br.gov.quixada.sports.competition.Competition;
 import br.gov.quixada.sports.competition.CompetitionRepository;
 import br.gov.quixada.sports.competition.CompetitionStatus;
@@ -41,6 +43,7 @@ import br.gov.quixada.sports.registration.RegistrationStatus;
 import br.gov.quixada.sports.match.dto.MatchCreateRequest;
 import br.gov.quixada.sports.match.dto.MatchResultRequest;
 import br.gov.quixada.sports.match.dto.MatchScheduleGenerateRequest;
+import br.gov.quixada.sports.match.dto.MatchUpdateRequest;
 import br.gov.quixada.sports.match.exception.InvalidMatchException;
 import br.gov.quixada.sports.match.exception.MatchNotFoundException;
 import br.gov.quixada.sports.match.exception.MatchScheduleAlreadyExistsException;
@@ -369,7 +372,7 @@ class MatchServiceTest {
             var t3 = registration(3L, RegistrationStatus.APPROVED, 10L, "Team C");
 
             when(competitionRepository.findById(1L)).thenReturn(Optional.of(competition));
-            when(categoryRepository.findById(10L)).thenReturn(Optional.of(category));
+            when(categoryRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(category));
             when(repository.existsActiveByCompetitionAndCategory(1L, 10L, MatchStatus.CANCELED)).thenReturn(false);
             when(teamRegistrationRepository.findByCompetitionIdAndCategoryIdAndStatus(
                     1L, 10L, RegistrationStatus.APPROVED))
@@ -397,7 +400,7 @@ class MatchServiceTest {
             var t2 = registration(2L, RegistrationStatus.APPROVED, 10L, "Team B");
 
             when(competitionRepository.findById(1L)).thenReturn(Optional.of(competition));
-            when(categoryRepository.findById(10L)).thenReturn(Optional.of(category));
+            when(categoryRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(category));
             when(repository.existsActiveByCompetitionAndCategory(1L, 10L, MatchStatus.CANCELED)).thenReturn(false);
             when(teamRegistrationRepository.findByCompetitionIdAndCategoryIdAndStatus(
                     1L, 10L, RegistrationStatus.APPROVED))
@@ -431,7 +434,7 @@ class MatchServiceTest {
             var t2 = registration(2L, RegistrationStatus.APPROVED, 10L, "Team B");
 
             when(competitionRepository.findById(1L)).thenReturn(Optional.of(competition));
-            when(categoryRepository.findById(10L)).thenReturn(Optional.of(category));
+            when(categoryRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(category));
             when(repository.existsActiveByCompetitionAndCategory(1L, 10L, MatchStatus.CANCELED)).thenReturn(false);
             when(teamRegistrationRepository.findByCompetitionIdAndCategoryIdAndStatus(
                     1L, 10L, RegistrationStatus.APPROVED))
@@ -454,7 +457,7 @@ class MatchServiceTest {
             var t1 = registration(1L, RegistrationStatus.APPROVED, 10L, "Team A");
 
             when(competitionRepository.findById(1L)).thenReturn(Optional.of(competition));
-            when(categoryRepository.findById(10L)).thenReturn(Optional.of(category));
+            when(categoryRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(category));
             when(repository.existsActiveByCompetitionAndCategory(1L, 10L, MatchStatus.CANCELED)).thenReturn(false);
             when(teamRegistrationRepository.findByCompetitionIdAndCategoryIdAndStatus(
                     1L, 10L, RegistrationStatus.APPROVED))
@@ -475,7 +478,7 @@ class MatchServiceTest {
             var category = Category.builder().id(10L).name("Sub-20").competition(competition).build();
 
             when(competitionRepository.findById(1L)).thenReturn(Optional.of(competition));
-            when(categoryRepository.findById(10L)).thenReturn(Optional.of(category));
+            when(categoryRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(category));
             when(repository.existsActiveByCompetitionAndCategory(1L, 10L, MatchStatus.CANCELED)).thenReturn(true);
 
             assertThatThrownBy(() -> service.generateSchedule(
@@ -511,9 +514,9 @@ class MatchServiceTest {
             var cat2 = Category.builder().id(20L).name("Sub-20").competition(completed).build();
 
             when(competitionRepository.findById(1L)).thenReturn(Optional.of(canceled));
-            when(categoryRepository.findById(10L)).thenReturn(Optional.of(cat1));
+            when(categoryRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(cat1));
             when(competitionRepository.findById(2L)).thenReturn(Optional.of(completed));
-            when(categoryRepository.findById(20L)).thenReturn(Optional.of(cat2));
+            when(categoryRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(cat2));
 
             assertThatThrownBy(() -> service.generateSchedule(
                     1L, 10L, new MatchScheduleGenerateRequest(false, null, null, null)))
@@ -534,7 +537,7 @@ class MatchServiceTest {
             var category = Category.builder().id(10L).name("Sub-20").competition(otherCompetition).build();
 
             when(competitionRepository.findById(1L)).thenReturn(Optional.of(competition));
-            when(categoryRepository.findById(10L)).thenReturn(Optional.of(category));
+            when(categoryRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(category));
 
             assertThatThrownBy(() -> service.generateSchedule(
                     1L, 10L, new MatchScheduleGenerateRequest(false, null, null, null)))
@@ -552,10 +555,94 @@ class MatchServiceTest {
 
             var competition = activeCompetition(1L);
             when(competitionRepository.findById(1L)).thenReturn(Optional.of(competition));
-            when(categoryRepository.findById(404L)).thenReturn(Optional.empty());
+            when(categoryRepository.findByIdForUpdate(404L)).thenReturn(Optional.empty());
             assertThatThrownBy(() -> service.generateSchedule(
                     1L, 404L, new MatchScheduleGenerateRequest(false, null, null, null)))
                     .isInstanceOf(CategoryNotFoundException.class);
         }
+
+        @Test
+        @DisplayName("should reject generating schedule for an inactive category")
+        void shouldRejectInactiveCategory() {
+            var competition = activeCompetition(1L);
+            var inactiveCategory = Category.builder()
+                    .id(10L)
+                    .name("Sub-20")
+                    .status(CategoryStatus.INACTIVE)
+                    .competition(competition)
+                    .build();
+
+            when(competitionRepository.findById(1L)).thenReturn(Optional.of(competition));
+            when(categoryRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(inactiveCategory));
+
+            assertThatThrownBy(() -> service.generateSchedule(
+                    1L, 10L, new MatchScheduleGenerateRequest(false, null, null, null)))
+                    .isInstanceOf(InactiveCategoryException.class);
+        }
+
+        @Test
+        @DisplayName("should reject extreme date offsets without throwing DateTimeException")
+        void shouldRejectExtremeDateOverflow() {
+            var competition = activeCompetition(1L);
+            var category = Category.builder()
+                    .id(10L).name("Sub-20").status(CategoryStatus.ACTIVE).competition(competition).build();
+            var t1 = registration(1L, RegistrationStatus.APPROVED, 10L, "Team A");
+            var t2 = registration(2L, RegistrationStatus.APPROVED, 10L, "Team B");
+
+            when(competitionRepository.findById(1L)).thenReturn(Optional.of(competition));
+            when(categoryRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(category));
+            when(repository.existsActiveByCompetitionAndCategory(1L, 10L, MatchStatus.CANCELED)).thenReturn(false);
+            when(teamRegistrationRepository.findByCompetitionIdAndCategoryIdAndStatus(
+                    1L, 10L, RegistrationStatus.APPROVED))
+                    .thenReturn(List.of(t1, t2));
+
+            var extremeStart = LocalDateTime.of(999_999_999, 12, 30, 12, 0);
+            assertThatThrownBy(() -> service.generateSchedule(
+                    1L, 10L, new MatchScheduleGenerateRequest(false, extremeStart, 7, null)))
+                    .isInstanceOf(InvalidMatchException.class)
+                    .hasMessage("Generated schedule exceeds the competition period");
+        }
+    }
+
+    @Test
+    @DisplayName("should block moving a match to another competition or category on update")
+    void shouldBlockMovingMatchAcrossCompetitionsOrCategories() {
+        var existingHome = registration(1L, RegistrationStatus.APPROVED, 10L, "Team A");
+        var existingAway = registration(2L, RegistrationStatus.APPROVED, 10L, "Team B");
+        var match = Match.builder()
+                .id(1L)
+                .round(1)
+                .scheduledAt(SCHEDULED_AT)
+                .status(MatchStatus.SCHEDULED)
+                .homeRegistration(existingHome)
+                .awayRegistration(existingAway)
+                .build();
+
+        var newHome = registration(3L, RegistrationStatus.APPROVED, 20L, "Team C");
+        var newAway = registration(4L, RegistrationStatus.APPROVED, 20L, "Team D");
+
+        when(repository.findById(1L)).thenReturn(Optional.of(match));
+        when(teamRegistrationRepository.findById(3L)).thenReturn(Optional.of(newHome));
+        when(teamRegistrationRepository.findById(4L)).thenReturn(Optional.of(newAway));
+        when(repository.existsMatchupInRound(anyLong(), anyLong(), any(), anyLong(), any())).thenReturn(false);
+        when(repository.existsTeamInRound(any(), any(), anyLong(), any())).thenReturn(false);
+        when(repository.existsScheduleConflict(any(), any(), anyLong(), any())).thenReturn(false);
+
+        assertThatThrownBy(() -> service.update(1L, new MatchUpdateRequest(3L, 4L, 1, SCHEDULED_AT, null)))
+                .isInstanceOf(InvalidMatchException.class)
+                .hasMessage("Cannot move a match to another competition or category");
+    }
+
+    @Test
+    @DisplayName("should treat COMPLETED -> COMPLETED transition idempotently and throw 409 for CANCELED -> COMPLETED")
+    void shouldHandleCompletedStatusTransitionsConsistently() {
+        var completed = Match.builder().id(1L).status(MatchStatus.COMPLETED).build();
+        var canceled = Match.builder().id(2L).status(MatchStatus.CANCELED).build();
+        when(repository.findById(1L)).thenReturn(Optional.of(completed));
+        when(repository.findById(2L)).thenReturn(Optional.of(canceled));
+
+        assertThat(service.changeStatus(1L, MatchStatus.COMPLETED)).isSameAs(completed);
+        assertThatThrownBy(() -> service.changeStatus(2L, MatchStatus.COMPLETED))
+                .isInstanceOf(MatchStatusTransitionException.class);
     }
 }

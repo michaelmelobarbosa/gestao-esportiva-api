@@ -63,7 +63,12 @@ public class AuthController {
     @Operation(summary = "Refresh access token using a valid refresh token")
     @SecurityRequirements
     @PostMapping("/refresh")
-    public ResponseEntity<LoginResponse> refresh(@RequestBody @Valid RefreshTokenRequest request) {
+    public ResponseEntity<LoginResponse> refresh(@RequestBody @Valid RefreshTokenRequest request,
+                                                 HttpServletRequest httpRequest) {
+        var waitTime = loginRateLimiter.attemptRefresh(httpRequest.getRemoteAddr());
+        if (waitTime.isPresent()) {
+            throw new TooManyAttemptsException(toSeconds(waitTime.get()));
+        }
         var rotated = refreshTokenService.rotate(request.refreshToken());
         var accessToken = jwtService.generateToken(rotated.user());
         return ResponseEntity.ok(new LoginResponse(accessToken, rotated.refreshToken()));
@@ -79,7 +84,12 @@ public class AuthController {
     @Operation(summary = "Register a new user")
     @SecurityRequirements
     @PostMapping("/register")
-    public ResponseEntity<Void> register(@RequestBody @Valid RegisterRequest request) {
+    public ResponseEntity<Void> register(@RequestBody @Valid RegisterRequest request,
+                                         HttpServletRequest httpRequest) {
+        var waitTime = loginRateLimiter.attemptRegister(httpRequest.getRemoteAddr());
+        if (waitTime.isPresent()) {
+            throw new TooManyAttemptsException(toSeconds(waitTime.get()));
+        }
         authService.register(request);
         return ResponseEntity.ok().build();
     }

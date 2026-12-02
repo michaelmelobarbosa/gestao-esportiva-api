@@ -161,8 +161,8 @@ class TeamServiceTest {
             Team team = aTeam(TeamStatus.INACTIVE);
             Club club = aClub();
             Modality modality = aModality();
-            when(clubRepository.findById(1L)).thenReturn(Optional.of(club));
-            when(modalityRepository.findById(2L)).thenReturn(Optional.of(modality));
+            when(clubRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(club));
+            when(modalityRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(modality));
             when(repository.save(any(Team.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
             Team saved = service.save(team, 1L, 2L);
@@ -188,7 +188,7 @@ class TeamServiceTest {
         @DisplayName("should throw ModalityNotFoundException when the modality does not exist")
         void shouldThrowNotFoundWhenModalityDoesNotExist() {
             Team team = aTeam(TeamStatus.ACTIVE);
-            when(clubRepository.findById(1L)).thenReturn(Optional.of(aClub()));
+            when(clubRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(aClub()));
 
             assertThatThrownBy(() -> service.save(team, 1L, 99L))
                     .isInstanceOf(ModalityNotFoundException.class)
@@ -204,7 +204,7 @@ class TeamServiceTest {
         @DisplayName("should activate when INACTIVE")
         void shouldActivateWhenInactive() {
             Team team = aTeam(TeamStatus.INACTIVE);
-            when(repository.findById(1L)).thenReturn(Optional.of(team));
+            when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(team));
 
             Team result = service.activate(1L);
 
@@ -216,7 +216,7 @@ class TeamServiceTest {
         @DisplayName("should keep ACTIVE when already ACTIVE (idempotent)")
         void shouldKeepActiveWhenAlreadyActive() {
             Team team = aTeam(TeamStatus.ACTIVE);
-            when(repository.findById(1L)).thenReturn(Optional.of(team));
+            when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(team));
 
             Team result = service.activate(1L);
 
@@ -236,7 +236,7 @@ class TeamServiceTest {
         @DisplayName("should deactivate when ACTIVE")
         void shouldDeactivateWhenActive() {
             Team team = aTeam(TeamStatus.ACTIVE);
-            when(repository.findById(1L)).thenReturn(Optional.of(team));
+            when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(team));
 
             Team result = service.deactivate(1L);
 
@@ -248,7 +248,7 @@ class TeamServiceTest {
         @DisplayName("should keep INACTIVE when already INACTIVE (idempotent)")
         void shouldKeepInactiveWhenAlreadyInactive() {
             Team team = aTeam(TeamStatus.INACTIVE);
-            when(repository.findById(1L)).thenReturn(Optional.of(team));
+            when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(team));
 
             Team result = service.deactivate(1L);
 
@@ -318,7 +318,7 @@ class TeamServiceTest {
         @DisplayName("should block a team with an inactive club")
         void shouldBlockTeamWithInactiveClub() {
             Club club = Club.builder().id(1L).name("Club A").status(ClubStatus.INACTIVE).build();
-            when(clubRepository.findById(1L)).thenReturn(Optional.of(club));
+            when(clubRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(club));
 
             assertThatThrownBy(() -> service.save(aTeam(TeamStatus.ACTIVE), 1L, 2L))
                     .isInstanceOf(InactiveClubException.class);
@@ -329,8 +329,8 @@ class TeamServiceTest {
         void shouldBlockTeamWithInactiveModality() {
             Club club = Club.builder().id(1L).name("Club A").status(ClubStatus.ACTIVE).build();
             Modality modality = Modality.builder().id(2L).name("Soccer").status(ModalityStatus.INACTIVE).build();
-            when(clubRepository.findById(1L)).thenReturn(Optional.of(club));
-            when(modalityRepository.findById(2L)).thenReturn(Optional.of(modality));
+            when(clubRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(club));
+            when(modalityRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(modality));
 
             assertThatThrownBy(() -> service.save(aTeam(TeamStatus.ACTIVE), 1L, 2L))
                     .isInstanceOf(br.gov.quixada.sports.modality.exception.InactiveModalityException.class);
@@ -340,12 +340,40 @@ class TeamServiceTest {
         @DisplayName("should not deactivate a team with an active registration")
         void shouldNotDeactivateWithActiveRegistration() {
             Team team = Team.builder().id(1L).status(TeamStatus.ACTIVE).build();
-            when(repository.findById(1L)).thenReturn(Optional.of(team));
+            when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(team));
             when(teamRegistrationRepository.existsByTeamIdAndStatusIn(1L, RegistrationStatus.OCCUPY_SLOT))
                     .thenReturn(true);
 
             assertThatThrownBy(() -> service.deactivate(1L))
                     .isInstanceOf(ActiveReferenceException.class);
+        }
+
+        @Test
+        @DisplayName("should block activating a team whose club is inactive")
+        void shouldBlockActivatingTeamWithInactiveClub() {
+            Club club = Club.builder().id(1L).name("Club A").status(ClubStatus.INACTIVE).build();
+            Modality modality = aModality();
+            Team team = Team.builder().id(1L).name("Team A").club(club).modality(modality)
+                    .status(TeamStatus.INACTIVE).build();
+            when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(team));
+            when(clubRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(club));
+
+            assertThatThrownBy(() -> service.activate(1L))
+                    .isInstanceOf(InactiveClubException.class);
+        }
+
+        @Test
+        @DisplayName("should block activating a team whose modality is inactive")
+        void shouldBlockActivatingTeamWithInactiveModality() {
+            Club club = aClub();
+            Modality modality = Modality.builder().id(2L).name("Soccer").status(ModalityStatus.INACTIVE).build();
+            Team team = Team.builder().id(1L).name("Team A").club(club).modality(modality)
+                    .status(TeamStatus.INACTIVE).build();
+            when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(team));
+            when(modalityRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(modality));
+
+            assertThatThrownBy(() -> service.activate(1L))
+                    .isInstanceOf(br.gov.quixada.sports.modality.exception.InactiveModalityException.class);
         }
     }
 }

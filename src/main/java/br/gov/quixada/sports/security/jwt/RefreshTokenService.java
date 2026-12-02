@@ -22,6 +22,7 @@ import java.util.HexFormat;
 public class RefreshTokenService {
 
     private static final int TOKEN_BYTE_LENGTH = 32;
+    private static final String INVALID_REFRESH_TOKEN_MSG = "Invalid or expired refresh token";
 
     private final RefreshTokenRepository repository;
     private final UserRepository userRepository;
@@ -49,32 +50,31 @@ public class RefreshTokenService {
     @Transactional(noRollbackFor = InvalidRefreshTokenException.class)
     public RotatedTokens rotate(String rawToken) {
         if (rawToken == null || rawToken.isBlank()) {
-            throw new InvalidRefreshTokenException("Invalid or expired refresh token");
+            throw new InvalidRefreshTokenException(INVALID_REFRESH_TOKEN_MSG);
         }
 
-        var token = repository.findByTokenHash(sha256Hex(rawToken))
-                .orElseThrow(() -> new InvalidRefreshTokenException("Invalid or expired refresh token"));
+        var token = repository.findByTokenHashForUpdate(sha256Hex(rawToken))
+                .orElseThrow(() -> new InvalidRefreshTokenException(INVALID_REFRESH_TOKEN_MSG));
 
         LocalDateTime now = LocalDateTime.now(clock);
 
         if (token.isRevoked()) {
-            var user = token.getUser();
-            user.incrementTokenVersion();
-            userRepository.saveAndFlush(user);
-            repository.revokeAllActiveByUserId(user.getId(), now);
-            throw new InvalidRefreshTokenException("Refresh token has been revoked");
+            Long userId = token.getUser().getId();
+            userRepository.incrementTokenVersionById(userId);
+            repository.revokeAllActiveByUserId(userId, now);
+            throw new InvalidRefreshTokenException(INVALID_REFRESH_TOKEN_MSG);
         }
 
         if (token.isExpired(now)) {
             token.revoke(now);
             repository.save(token);
-            throw new InvalidRefreshTokenException("Refresh token has expired");
+            throw new InvalidRefreshTokenException(INVALID_REFRESH_TOKEN_MSG);
         }
 
         if (token.getUser().getStatus() != UserStatus.ACTIVE) {
             token.revoke(now);
             repository.save(token);
-            throw new InvalidRefreshTokenException("User account is inactive");
+            throw new InvalidRefreshTokenException(INVALID_REFRESH_TOKEN_MSG);
         }
 
         token.revoke(now);
@@ -85,7 +85,19 @@ public class RefreshTokenService {
 
     @Transactional
     public void revokeAllForUser(User user) {
-        repository.revokeAllActiveByUserId(user.getId(), LocalDateTime.now(clock));
+        revokeAllForUserId(user.getId());
+    }
+
+    @Transactional
+    public void revokeAllForUserId(Long userId) {
+        repository.revokeAllActiveByUserId(userId, LocalDateTime.now(clock));
+    }
+
+    @Transactional
+    public int purgeExpiredAndOldRevoked() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDateTime revokedCutoff = now.minus(properties.refreshExpiration());
+        return repository.purgeExpiredOrRevoked(now, revokedCutoff);
     }
 
     private String generateRawToken() {

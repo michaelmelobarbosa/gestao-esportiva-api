@@ -456,5 +456,38 @@ class CategoryServiceTest {
             assertThatThrownBy(() -> service.save(aCategory(CategoryStatus.ACTIVE), 1L))
                     .isInstanceOf(CompetitionNotEditableException.class);
         }
+
+        @Test
+        @DisplayName("should block changing age range or roster limits when active registrations exist")
+        void shouldBlockBoundsChangeWhenActiveRegistrationsExist() {
+            Category existing = Category.builder().id(2L).name("Sub-15").minAge(13).maxAge(15)
+                    .minAthletes(5).maxAthletes(15).status(CategoryStatus.ACTIVE)
+                    .competition(competitionWithStatus(CompetitionStatus.IN_PROGRESS)).build();
+            Category updatedBounds = Category.builder().name("Sub-15").minAge(14).maxAge(16)
+                    .minAthletes(5).maxAthletes(15).build();
+            when(repository.findById(2L)).thenReturn(Optional.of(existing));
+            when(teamRegistrationRepository.existsByCategoryIdAndStatusIn(2L, RegistrationStatus.OCCUPY_SLOT))
+                    .thenReturn(true);
+
+            assertThatThrownBy(() -> service.update(2L, updatedBounds))
+                    .isInstanceOf(ActiveReferenceException.class);
+        }
+
+        @Test
+        @DisplayName("should allow renaming category even when active registrations exist")
+        void shouldAllowRenameWhenActiveRegistrationsExist() {
+            Category existing = Category.builder().id(2L).name("Sub-15").minAge(13).maxAge(15)
+                    .minAthletes(5).maxAthletes(15).status(CategoryStatus.ACTIVE)
+                    .competition(competitionWithStatus(CompetitionStatus.IN_PROGRESS)).build();
+            Category renamed = Category.builder().name("Sub-15 Masculino").minAge(13).maxAge(15)
+                    .minAthletes(5).maxAthletes(15).build();
+            when(repository.findById(2L)).thenReturn(Optional.of(existing));
+
+            Category result = service.update(2L, renamed);
+
+            assertThat(result.getName()).isEqualTo("Sub-15 Masculino");
+            verify(teamRegistrationRepository, never())
+                    .existsByCategoryIdAndStatusIn(2L, RegistrationStatus.OCCUPY_SLOT);
+        }
     }
 }

@@ -1,5 +1,6 @@
 package br.gov.quixada.sports.common.error;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -33,6 +34,7 @@ import br.gov.quixada.sports.registration.exception.InvalidStatusTransitionExcep
 import br.gov.quixada.sports.registration.exception.LastActiveAthleteException;
 import br.gov.quixada.sports.registration.exception.RosterLimitExceededException;
 import br.gov.quixada.sports.modality.exception.InactiveModalityException;
+import br.gov.quixada.sports.modality.exception.ModalityAlreadyExistsException;
 import br.gov.quixada.sports.modality.exception.ModalityNotFoundException;
 import br.gov.quixada.sports.match.exception.InvalidMatchException;
 import br.gov.quixada.sports.match.exception.MatchNotFoundException;
@@ -44,25 +46,47 @@ import br.gov.quixada.sports.security.auth.exception.TooManyAttemptsException;
 import br.gov.quixada.sports.security.users.exception.InvalidAuditQueryException;
 import br.gov.quixada.sports.security.users.exception.OperationNotAllowedException;
 import br.gov.quixada.sports.security.users.exception.UserNotFoundException;
+import jakarta.persistence.OptimisticLockException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.accept.InvalidApiVersionException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
     private static final String MSG_VALIDATION = "Validation error";
     private static final String MSG_INVALID_JSON = "Invalid JSON";
     private static final String MSG_DATA_CONFLICT = "Data conflict";
+
+    private final Clock clock;
+
+    public GlobalExceptionHandler() {
+        this(Clock.systemDefaultZone());
+    }
+
+    @Autowired
+    public GlobalExceptionHandler(Clock clock) {
+        this.clock = clock;
+    }
 
     @ExceptionHandler(AthleteNotFoundException.class)
     public ResponseEntity<ApiError> handleNotFound(AthleteNotFoundException ex, HttpServletRequest request) {
@@ -166,6 +190,12 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(InactiveModalityException.class)
     public ResponseEntity<ApiError> handleInactiveModality(InactiveModalityException ex, HttpServletRequest request) {
+        return build(HttpStatus.CONFLICT, ex.getMessage(), request, List.of());
+    }
+
+    @ExceptionHandler(ModalityAlreadyExistsException.class)
+    public ResponseEntity<ApiError> handleModalityAlreadyExists(ModalityAlreadyExistsException ex,
+                                                                HttpServletRequest request) {
         return build(HttpStatus.CONFLICT, ex.getMessage(), request, List.of());
     }
 
@@ -328,6 +358,60 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.CONFLICT, MSG_DATA_CONFLICT, request, List.of());
     }
 
+    @ExceptionHandler({ObjectOptimisticLockingFailureException.class, OptimisticLockException.class})
+    public ResponseEntity<ApiError> handleOptimisticLock(Exception ex, HttpServletRequest request) {
+        return build(HttpStatus.CONFLICT, "Concurrent modification conflict; please retry", request, List.of());
+    }
+
+    @ExceptionHandler(InvalidSortPropertyException.class)
+    public ResponseEntity<ApiError> handleInvalidSortProperty(InvalidSortPropertyException ex,
+                                                              HttpServletRequest request) {
+        return build(HttpStatus.BAD_REQUEST, ex.getMessage(), request, List.of());
+    }
+
+    @ExceptionHandler(PropertyReferenceException.class)
+    public ResponseEntity<ApiError> handlePropertyReference(PropertyReferenceException ex,
+                                                            HttpServletRequest request) {
+        return build(HttpStatus.BAD_REQUEST, "Invalid sort property: " + ex.getPropertyName(), request, List.of());
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ApiError> handleMissingParameter(MissingServletRequestParameterException ex,
+                                                           HttpServletRequest request) {
+        return build(HttpStatus.BAD_REQUEST, "Missing required parameter: " + ex.getParameterName(),
+                request, List.of());
+    }
+
+    @ExceptionHandler(InvalidApiVersionException.class)
+    public ResponseEntity<ApiError> handleInvalidApiVersion(InvalidApiVersionException ex,
+                                                            HttpServletRequest request) {
+        return build(HttpStatus.BAD_REQUEST, ex.getMessage(), request, List.of());
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ApiError> handleNoResourceFound(NoResourceFoundException ex,
+                                                          HttpServletRequest request) {
+        return build(HttpStatus.NOT_FOUND, "Resource not found", request, List.of());
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiError> handleMethodNotSupported(HttpRequestMethodNotSupportedException ex,
+                                                             HttpServletRequest request) {
+        return build(HttpStatus.METHOD_NOT_ALLOWED, "HTTP method not supported", request, List.of());
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ApiError> handleMediaTypeNotSupported(HttpMediaTypeNotSupportedException ex,
+                                                                HttpServletRequest request) {
+        return build(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Unsupported media type", request, List.of());
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiError> handleUnexpected(Exception ex, HttpServletRequest request) {
+        log.error("Unhandled exception on {}", request.getRequestURI(), ex);
+        return build(HttpStatus.INTERNAL_SERVER_ERROR, "Internal server error", request, List.of());
+    }
+
     private ResponseEntity<ApiError> build(HttpStatus status, String message,
                                            HttpServletRequest request, List<ApiError.FieldErrors> errors) {
         return build(status, message, request, errors, null);
@@ -336,7 +420,7 @@ public class GlobalExceptionHandler {
     private ResponseEntity<ApiError> build(HttpStatus status, String message,
                                            HttpServletRequest request, List<ApiError.FieldErrors> errors,
                                            Long retryAfterSeconds) {
-        ApiError body = new ApiError(status.value(), message, LocalDateTime.now(), request.getRequestURI(), errors);
+        ApiError body = new ApiError(status.value(), message, LocalDateTime.now(clock), request.getRequestURI(), errors);
         var response = ResponseEntity.status(status);
         if (retryAfterSeconds != null) {
             response.header(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfterSeconds));

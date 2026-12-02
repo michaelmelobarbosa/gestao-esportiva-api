@@ -17,6 +17,7 @@ public record CategoryCreateRequest(
         @PositiveOrZero(message = "Max age must be zero or positive")
         Integer maxAge,
         @NotNull(message = "Competition is required")
+        @Positive(message = "Competition ID must be positive")
         Long competitionId,
         @Positive(message = "Min athletes must be positive")
         Integer minAthletes,

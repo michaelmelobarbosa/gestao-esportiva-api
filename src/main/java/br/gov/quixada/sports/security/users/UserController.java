@@ -16,6 +16,7 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
@@ -37,6 +38,7 @@ public class UserController {
     private final UserMapper mapper;
 
     @Operation(summary = "List users with optional search and status filter")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPERADMIN')")
     @GetMapping
     public ResponseEntity<Page<UserResponse>> findAll(@RequestParam(required = false) String search,
                                                       @RequestParam(required = false) UserStatus status,
@@ -45,6 +47,7 @@ public class UserController {
     }
 
     @Operation(summary = "Search user audit logs with combinable filters")
+    @PreAuthorize("hasRole('SUPERADMIN')")
     @GetMapping("/audit")
     public ResponseEntity<Page<UserAuditResponse>> findAudit(
             @RequestParam(required = false) String actorEmail,
@@ -58,6 +61,7 @@ public class UserController {
     }
 
     @Operation(summary = "Export user audit logs in CSV or JSON format")
+    @PreAuthorize("hasRole('SUPERADMIN')")
     @GetMapping("/audit/export")
     public ResponseEntity<?> exportAudit(
             @RequestParam(required = false) String actorEmail,
@@ -80,6 +84,7 @@ public class UserController {
     }
 
     @Operation(summary = "Find user by ID")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPERADMIN')")
     @GetMapping("/{id}")
     public ResponseEntity<UserResponse> findById(@PathVariable @Positive Long id) {
         User user = service.findByIdOrThrowNotFound(id);
@@ -87,6 +92,7 @@ public class UserController {
     }
 
     @Operation(summary = "Create a new user")
+    @PreAuthorize("hasRole('SUPERADMIN')")
     @PostMapping
     public ResponseEntity<UserResponse> save(@AuthenticationPrincipal UserDetailsAdapter actor,
                                              @RequestBody @Valid UserCreateRequest request) {
@@ -99,6 +105,7 @@ public class UserController {
     }
 
     @Operation(summary = "Update user by ID")
+    @PreAuthorize("hasRole('SUPERADMIN')")
     @PutMapping("/{id}")
     public ResponseEntity<UserResponse> update(@AuthenticationPrincipal UserDetailsAdapter actor,
                                                @PathVariable @Positive Long id,
@@ -108,6 +115,7 @@ public class UserController {
     }
 
     @Operation(summary = "Change user status (soft delete / reactivate)")
+    @PreAuthorize("hasRole('SUPERADMIN')")
     @PatchMapping("/{id}/status")
     public ResponseEntity<UserResponse> changeStatus(@AuthenticationPrincipal UserDetailsAdapter actor,
                                                       @PathVariable @Positive Long id,

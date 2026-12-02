@@ -187,7 +187,7 @@ class AuthControllerTest {
         @DisplayName("should return 401 when refresh token is invalid or revoked")
         void shouldReturn401WhenRefreshTokenInvalid() throws Exception {
             when(refreshTokenService.rotate("bad-refresh"))
-                    .thenThrow(new InvalidRefreshTokenException("Refresh token has been revoked"));
+                    .thenThrow(new InvalidRefreshTokenException("Invalid or expired refresh token"));
 
             mockMvc.perform(post("/v1/auth/refresh")
                             .contentType(MediaType.APPLICATION_JSON)
@@ -195,7 +195,7 @@ class AuthControllerTest {
                                     {"refreshToken":"bad-refresh"}
                                     """))
                     .andExpect(status().isUnauthorized())
-                    .andExpect(jsonPath("$.message").value("Refresh token has been revoked"));
+                    .andExpect(jsonPath("$.message").value("Invalid or expired refresh token"));
         }
 
         @Test

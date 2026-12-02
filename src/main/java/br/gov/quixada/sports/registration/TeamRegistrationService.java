@@ -8,6 +8,7 @@ import br.gov.quixada.sports.category.exception.CategoryNotFoundException;
 import br.gov.quixada.sports.competition.Competition;
 import br.gov.quixada.sports.competition.CompetitionRepository;
 import br.gov.quixada.sports.competition.CompetitionStatus;
+import br.gov.quixada.sports.competition.exception.CompetitionNotEditableException;
 import br.gov.quixada.sports.competition.exception.CompetitionNotFoundException;
 import br.gov.quixada.sports.team.Team;
 import br.gov.quixada.sports.team.TeamRepository;
@@ -23,6 +24,7 @@ import br.gov.quixada.sports.registration.exception.RegistrationClosedException;
 import br.gov.quixada.sports.registration.exception.InvalidStatusTransitionException;
 import br.gov.quixada.sports.match.MatchService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -91,7 +93,12 @@ public class TeamRegistrationService {
         registration.setCategory(category);
         registration.setTeam(team);
         registration.setStatus(RegistrationStatus.PENDING);
-        return repository.save(registration);
+        registration.setRegistrationDate(LocalDateTime.now(clock));
+        try {
+            return repository.saveAndFlush(registration);
+        } catch (DataIntegrityViolationException e) {
+            throw translateUniquenessViolation(e);
+        }
     }
 
     @Transactional
@@ -106,6 +113,14 @@ public class TeamRegistrationService {
                     "Invalid status transition: " + registration.getStatus() + " -> " + status);
         }
 
+        if (registration.getCompetition() != null) {
+            CompetitionStatus competitionStatus = registration.getCompetition().calculateStatus(LocalDate.now(clock));
+            if (competitionStatus == CompetitionStatus.COMPLETED || competitionStatus == CompetitionStatus.CANCELED) {
+                throw new CompetitionNotEditableException(
+                        "A canceled or completed competition does not allow registration changes");
+            }
+        }
+
         if (status == RegistrationStatus.PENDING) {
             revalidateReactivation(registration);
         }
@@ -118,9 +133,19 @@ public class TeamRegistrationService {
         if (status == RegistrationStatus.CANCELED || status == RegistrationStatus.INACTIVE) {
             cascadeAthleteStatuses(registration.getId(), status);
             matchService.cancelByRegistration(registration.getId());
+        } else if (status == RegistrationStatus.REJECTED) {
+            cascadeAthleteStatuses(registration.getId(), RegistrationStatus.REJECTED);
         }
 
         return registration;
+    }
+
+    private RuntimeException translateUniquenessViolation(DataIntegrityViolationException e) {
+        String message = e.getMostSpecificCause().getMessage();
+        if (message != null && message.contains("uk_team_registration_competition_team_active")) {
+            return new TeamAlreadyRegisteredException("Team already has an active registration in this competition");
+        }
+        return e;
     }
 
     /**
@@ -136,14 +161,11 @@ public class TeamRegistrationService {
 
     @Transactional
     public void cancelByCompetition(Long competitionId) {
-        List<TeamRegistration> registrations = repository.findByCompetitionId(competitionId);
-        for (TeamRegistration registration : registrations) {
-            if (registration.getStatus() == RegistrationStatus.CANCELED) {
-                continue;
-            }
-            registration.changeStatus(RegistrationStatus.CANCELED, LocalDateTime.now(clock));
-            cascadeAthleteStatuses(registration.getId(), RegistrationStatus.CANCELED);
-        }
+        LocalDateTime now = LocalDateTime.now(clock);
+        athleteRegistrationRepository.cancelByCompetition(
+                competitionId, RegistrationStatus.OCCUPY_SLOT, RegistrationStatus.CANCELED, now);
+        repository.cancelByCompetition(
+                competitionId, RegistrationStatus.OCCUPY_SLOT, RegistrationStatus.CANCELED, now);
     }
 
     private void revalidateReactivation(TeamRegistration registration) {
@@ -218,7 +240,7 @@ public class TeamRegistrationService {
     }
 
     private Team findTeam(Long id) {
-        return teamRepository.findById(id)
+        return teamRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new TeamNotFoundException("Team not found"));
     }
 }

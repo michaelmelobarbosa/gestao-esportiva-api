@@ -12,7 +12,7 @@ public class UserAuditRetentionScheduler {
 
     private final UserAuditService auditService;
 
-    @Scheduled(cron = "${api.audit.purge-cron:0 0 3 * * *}")
+    @Scheduled(cron = "${api.audit.purge-cron:0 0 3 * * *}", zone = "America/Fortaleza")
     public void purgeExpired() {
         auditService.purgeExpired();
     }

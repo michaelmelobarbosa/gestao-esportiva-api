@@ -97,11 +97,19 @@ class SuperadminPasswordResetServiceTest {
     }
 
     @Test
-    @DisplayName("should reject a password outside the allowed range")
+    @DisplayName("should reject a password outside the allowed range, blank, or exceeding 72 UTF-8 bytes")
     void shouldRejectPasswordOutOfRange() {
         assertThatThrownBy(() -> service.reset("admin@quixada.gov.br", "curta".toCharArray()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Password must be between 8 and 72 characters");
+
+        assertThatThrownBy(() -> service.reset("admin@quixada.gov.br", "        ".toCharArray()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Password cannot be blank");
+
+        assertThatThrownBy(() -> service.reset("admin@quixada.gov.br", "á".repeat(40).toCharArray()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Password must be at most 72 bytes in UTF-8");
 
         verify(repository, never()).findByEmail(anyString());
     }

@@ -1,7 +1,7 @@
 package br.gov.quixada.sports.security.config;
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.NotEmpty;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -15,6 +15,6 @@ import java.util.List;
 @Validated
 @ConfigurationProperties(prefix = "api.cors")
 public record CorsProperties(
-        @NotNull List<@NotBlank String> allowedOrigins
+        @NotEmpty List<@NotBlank String> allowedOrigins
 ) {
 }

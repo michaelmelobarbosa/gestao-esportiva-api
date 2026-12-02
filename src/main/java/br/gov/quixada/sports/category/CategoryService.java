@@ -11,6 +11,7 @@ import br.gov.quixada.sports.competition.exception.CompetitionNotFoundException;
 import br.gov.quixada.sports.registration.TeamRegistrationRepository;
 import br.gov.quixada.sports.registration.RegistrationStatus;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -18,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -53,7 +55,11 @@ public class CategoryService {
 
         category.activate();
         category.setCompetition(competition);
-        return repository.save(category);
+        try {
+            return repository.save(category);
+        } catch (DataIntegrityViolationException e) {
+            throw translateDuplicateCategory(e);
+        }
     }
 
     @Transactional
@@ -69,6 +75,7 @@ public class CategoryService {
     @Transactional
     public Category deactivate(Long id) {
         Category category = findByIdOrThrowNotFound(id);
+        validateEditableCompetition(category.getCompetition());
         if (teamRegistrationRepository.existsByCategoryIdAndStatusIn(id, RegistrationStatus.OCCUPY_SLOT)) {
             throw new ActiveReferenceException("Category has active registrations and cannot be deactivated");
         }
@@ -85,6 +92,15 @@ public class CategoryService {
         validateEditableCompetition(existingCategory.getCompetition());
         validateDuplicateRange(competitionId(existingCategory),
                 categoryToUpdate.getMinAge(), categoryToUpdate.getMaxAge(), id);
+        boolean boundsChanged = !Objects.equals(existingCategory.getMinAge(), categoryToUpdate.getMinAge())
+                || !Objects.equals(existingCategory.getMaxAge(), categoryToUpdate.getMaxAge())
+                || !Objects.equals(existingCategory.getMinAthletes(), categoryToUpdate.getMinAthletes())
+                || !Objects.equals(existingCategory.getMaxAthletes(), categoryToUpdate.getMaxAthletes());
+        if (boundsChanged
+                && teamRegistrationRepository.existsByCategoryIdAndStatusIn(id, RegistrationStatus.OCCUPY_SLOT)) {
+            throw new ActiveReferenceException(
+                    "Category has active registrations and its age range or roster limits cannot be changed");
+        }
         existingCategory.updateDetails(
                 categoryToUpdate.getName(),
                 categoryToUpdate.getMinAge(),
@@ -93,6 +109,15 @@ public class CategoryService {
                 categoryToUpdate.getMaxAthletes()
         );
         return existingCategory;
+    }
+
+    private RuntimeException translateDuplicateCategory(DataIntegrityViolationException e) {
+        String message = e.getMostSpecificCause().getMessage();
+        if (message != null && message.contains("uk_category_competition_age_active")) {
+            return new DuplicateCategoryException(
+                    "An active category with this age range already exists in this competition");
+        }
+        return e;
     }
 
     private void validateDuplicateRange(Long competitionId, Integer minAge, Integer maxAge, Long ignoredId) {

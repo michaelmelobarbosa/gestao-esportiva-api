@@ -9,8 +9,10 @@ import java.time.ZoneId;
 @Configuration
 public class ClockConfig {
 
+    public static final ZoneId APP_ZONE = ZoneId.of("America/Fortaleza");
+
     @Bean
     public Clock clock() {
-        return Clock.system(ZoneId.of("America/Fortaleza"));
+        return Clock.system(APP_ZONE);
     }
 }

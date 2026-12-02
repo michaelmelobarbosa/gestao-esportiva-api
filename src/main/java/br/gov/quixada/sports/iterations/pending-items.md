@@ -182,5 +182,21 @@
 
 ---
 
+## Post-Audit Hardening & Handoff
+
+> Initial roadmap items above are all complete. A post-audit hardening pass was completed across commits `05dded2`..`02302d4` on `dev` (`657` tests passing in profile `test`, `4` Testcontainers tests skipped while Docker was offline).
+>
+> Full context, preserved architectural invariants, and resume instructions live in [`audit-handoff.md`](audit-handoff.md).
+
+### Open Technical / Operational Items
+- [x] Run `MySqlFlywayAndConstraintsTest` against real MySQL 8.4 with Docker active (`6/6` tests verified against MySQL `8.4.13`, including all 28 Flyway migrations `V1`..`V28`, `V23`/`V27` conditional uniques, and `V28` `@Version` / `uk_db_modality_name`).
+- [x] Add `@Profile("prod & !superadmin-reset")` startup guard (`ProdSuperadminPasswordGuard`) rejecting startup if the `V11`/`V17` seed `SUPERADMIN` password has not been rotated.
+
+### Open Product / Business Rule Decisions (Optional)
+- [x] Athlete age cutoff reference date: anchored to `competition.getStartDate()` (falling back to `LocalDate.now(clock)` when `startDate` is null) in both `AthleteRegistrationService#validateAge` and `AthleteService#validateBirthDateAgainstActiveRegistrations`.
+- [ ] Fixed-roster (`minAthletes == maxAthletes`) substitution flow for already-`APPROVED` teams (deferred / kept as-is per product decision).
+- [ ] Minimum time buffer between matches in `MatchRepository#existsScheduleConflict` (deferred / kept as exact `scheduledAt` equality per product decision).
+- [x] Single round-robin home/away balance in `RoundRobinScheduler` for odd team counts `>= 5` (verified and locked in by `RoundRobinSchedulerTest#shouldBalanceHomeAndAwayInSingleRoundRobinForTwoToTwelveTeams` covering `n = 2..12`: exact `(n - 1) / 2` home and away for odd `n`, `|H - A| <= 1` for even `n`).
+
 ## Blockers / decisions required before implementing
-- None remaining for the current iteration roadmap. All P0, P1, and P2 pending items have been implemented and verified.
+- None. All technical/operational hardening items are verified (`666` tests passing, `0` skipped with Docker active).

@@ -34,8 +34,8 @@ public class MatchController {
     @Operation(summary = "List matches with optional competition, category, and status filter")
     @GetMapping
     public ResponseEntity<Page<MatchSummaryResponse>> findAll(
-            @RequestParam(required = false) Long competitionId,
-            @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) @Positive Long competitionId,
+            @RequestParam(required = false) @Positive Long categoryId,
             @RequestParam(required = false) MatchStatus status,
             Pageable pageable) {
         return ResponseEntity.ok(service.findAll(competitionId, categoryId, status, pageable).map(mapper::toSummary));

@@ -77,6 +77,21 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 
     @EntityGraph(attributePaths = {
             "homeRegistration", "awayRegistration",
+            "homeRegistration.team", "awayRegistration.team"})
+    @Query("""
+            select p from Match p
+            where p.homeRegistration.competition.id = :competitionId
+              and p.homeRegistration.category.id = :categoryId
+              and p.status = :status
+              and p.homeGoals is not null
+              and p.awayGoals is not null
+            """)
+    List<Match> findCompletedWithScoreByCompetitionAndCategory(@Param("competitionId") Long competitionId,
+                                                               @Param("categoryId") Long categoryId,
+                                                               @Param("status") MatchStatus status);
+
+    @EntityGraph(attributePaths = {
+            "homeRegistration", "awayRegistration",
             "homeRegistration.team", "awayRegistration.team",
             "homeRegistration.competition", "awayRegistration.competition",
             "homeRegistration.category", "awayRegistration.category"})
@@ -147,7 +162,7 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
                                                  @Param("categoryId") Long categoryId,
                                                  @Param("canceled") MatchStatus canceled);
 
-    @Modifying(clearAutomatically = true)
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update Match p set p.status = :canceled, p.canceledAt = :canceledAt
             where p.status in :statuses
@@ -159,7 +174,7 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
                               @Param("canceled") MatchStatus canceled,
                               @Param("canceledAt") LocalDateTime canceledAt);
 
-    @Modifying(clearAutomatically = true)
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update Match p set p.status = :canceled, p.canceledAt = :canceledAt
             where p.status in :statuses
@@ -169,4 +184,17 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
                              @Param("statuses") Collection<MatchStatus> statuses,
                              @Param("canceled") MatchStatus canceled,
                              @Param("canceledAt") LocalDateTime canceledAt);
+
+    @Query("""
+            select (count(p) > 0) from Match p
+            where (p.homeRegistration.competition.id = :competitionId
+                or p.awayRegistration.competition.id = :competitionId)
+              and p.status <> :canceled
+              and p.scheduledAt is not null
+              and (p.scheduledAt < :startDateTime or p.scheduledAt >= :endExclusiveDateTime)
+            """)
+    boolean existsNonCanceledMatchOutsidePeriod(@Param("competitionId") Long competitionId,
+                                                @Param("canceled") MatchStatus canceled,
+                                                @Param("startDateTime") LocalDateTime startDateTime,
+                                                @Param("endExclusiveDateTime") LocalDateTime endExclusiveDateTime);
 }

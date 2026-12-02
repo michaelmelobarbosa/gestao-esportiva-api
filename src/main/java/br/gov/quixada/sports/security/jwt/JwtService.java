@@ -19,10 +19,13 @@ public class JwtService {
     private final TokenProperties properties;
     private final Clock clock;
 
-    public record TokenClaims(String email, int tokenVersion) {
+    public record TokenClaims(Long userId, String email, int tokenVersion) {
     }
 
     public String generateToken(User user) {
+        if (user.getId() == null) {
+            throw new IllegalArgumentException("User id is required to generate token");
+        }
 
         try {
 
@@ -30,6 +33,7 @@ public class JwtService {
 
             return JWT.create().withIssuer(properties.issuer())
                     .withSubject(user.getEmail())
+                    .withClaim("uid", user.getId())
                     .withClaim("ver", user.getTokenVersion())
                     .withClaim("role", user.getRole().name())
                     .withExpiresAt(expirationDate())
@@ -50,12 +54,13 @@ public class JwtService {
                     .build()
                     .verify(token);
 
+            Long userId = decoded.getClaim("uid").asLong();
             String subject = decoded.getSubject();
             Integer ver = decoded.getClaim("ver").asInt();
-            if (subject == null || ver == null) {
+            if (userId == null || subject == null || ver == null) {
                 throw new InvalidTokenException("Invalid or expired token");
             }
-            return new TokenClaims(subject, ver);
+            return new TokenClaims(userId, subject, ver);
         } catch (JWTVerificationException exception) {
             throw new InvalidTokenException("Invalid or expired token");
         }

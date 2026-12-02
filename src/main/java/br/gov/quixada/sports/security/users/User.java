@@ -6,7 +6,7 @@ import lombok.*;
 @Entity
 @Getter
 @Setter
-@Table(name = "db_users")
+@Table(name = "db_users", uniqueConstraints = @UniqueConstraint(name = "uk_db_users_email", columnNames = "email"))
 @AllArgsConstructor
 @NoArgsConstructor
 @EqualsAndHashCode(of = "id")
@@ -29,6 +29,9 @@ public class User {
     private UserStatus status = UserStatus.ACTIVE;
     @Column(nullable = false)
     private int tokenVersion = 0;
+    @Version
+    @Column(nullable = false)
+    private long version = 0L;
 
     public User(String username, String email, String password, UserRole role) {
         this.username = username;
@@ -45,6 +48,7 @@ public class User {
         this.role = role;
         this.status = status;
         this.tokenVersion = 0;
+        this.version = 0L;
     }
 
     public void incrementTokenVersion() {

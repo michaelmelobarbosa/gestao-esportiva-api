@@ -14,6 +14,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 
+import br.gov.quixada.sports.common.error.InvalidSortPropertyException;
 import br.gov.quixada.sports.security.users.exception.InvalidAuditQueryException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -243,12 +244,22 @@ class UserAuditServiceTest {
         // clock: 2026-06-15T09:00:00 local time
         // cutoff: minus 365 days -> 2025-06-15T09:00:00
         LocalDateTime expectedCutoff = LocalDateTime.of(2025, 6, 15, 9, 0);
-        when(repository.deleteByOccurredAtBefore(expectedCutoff)).thenReturn(5L);
+        when(repository.deleteByOccurredAtBefore(expectedCutoff)).thenReturn(5);
 
         long deleted = service.purgeExpired();
 
         assertThat(deleted).isEqualTo(5L);
         verify(repository).deleteByOccurredAtBefore(expectedCutoff);
+    }
+
+    @Test
+    @DisplayName("findAll should reject disallowed sort properties")
+    void shouldRejectDisallowedSortProperty() {
+        Pageable badSort = PageRequest.of(0, 10, Sort.by("unknownField"));
+
+        assertThatThrownBy(() -> service.findAll(null, null, null, null, null, badSort))
+                .isInstanceOf(InvalidSortPropertyException.class)
+                .hasMessage("Invalid sort property: unknownField");
     }
 
     @Test
