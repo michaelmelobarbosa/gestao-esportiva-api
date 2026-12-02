@@ -189,7 +189,7 @@
 > Full context, preserved architectural invariants, and resume instructions live in [`audit-handoff.md`](audit-handoff.md).
 
 ### Open Technical / Operational Items
-- [ ] Run `MySqlFlywayAndConstraintsTest` against real MySQL 8.4 with Docker active (`V27`/`V28` test cases are already added — 6 tests total — awaiting execution on a Docker-enabled host).
+- [x] Run `MySqlFlywayAndConstraintsTest` against real MySQL 8.4 with Docker active (`6/6` tests verified against MySQL `8.4.13`, including all 28 Flyway migrations `V1`..`V28`, `V23`/`V27` conditional uniques, and `V28` `@Version` / `uk_db_modality_name`).
 - [x] Add `@Profile("prod & !superadmin-reset")` startup guard (`ProdSuperadminPasswordGuard`) rejecting startup if the `V11`/`V17` seed `SUPERADMIN` password has not been rotated.
 
 ### Open Product / Business Rule Decisions (Optional)
@@ -199,4 +199,4 @@
 - [x] Single round-robin home/away balance in `RoundRobinScheduler` for odd team counts `>= 5` (verified and locked in by `RoundRobinSchedulerTest#shouldBalanceHomeAndAwayInSingleRoundRobinForTwoToTwelveTeams` covering `n = 2..12`: exact `(n - 1) / 2` home and away for odd `n`, `|H - A| <= 1` for even `n`).
 
 ## Blockers / decisions required before implementing
-- Remaining open item (`MySqlFlywayAndConstraintsTest` execution) requires an active Docker daemon.
+- None. All technical/operational hardening items are verified (`666` tests passing, `0` skipped with Docker active).

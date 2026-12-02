@@ -18,9 +18,9 @@ All planned roadmap items in `src/main/java/br/gov/quixada/sports/iterations/pen
   - Disabled duplicate Servlet registration for `JwtAuthenticationFilter`, unified `RefreshTokenService` `401` messages, moved standings match filtering into `MatchRepository`, added `@Positive` on create DTO FKs & filter params, unified `409 Conflict` exceptions in `AthleteRegistrationService`, replaced N+1 `TeamRegistrationService#cancelByCompetition` with bulk JPQL updates, and updated `AGENTS.md`.
 
 ### Last Verified Test Run
-- **Profile:** `test` (H2 in-memory, `MODE=MySQL`) via `./mvnw clean verify`
-- **Result:** `Tests run: 666, Failures: 0, Errors: 0, Skipped: 6`
-- **Skipped:** 6 tests in `src/test/java/br/gov/quixada/sports/integration/MySqlFlywayAndConstraintsTest.java` (skipped automatically because Docker is not installed/running on this host).
+- **Profiles:** `test` (H2 in-memory, `MODE=MySQL`) + Testcontainers MySQL `8.4.13` (`Flyway` enabled + `ddl-auto: validate`) via `./mvnw verify`
+- **Result:** `Tests run: 666, Failures: 0, Errors: 0, Skipped: 0`
+- **MySQL 8.4 Integration:** all 6 tests in `src/test/java/br/gov/quixada/sports/integration/MySqlFlywayAndConstraintsTest.java` ran and passed against real MySQL `8.4.13` (Docker Desktop `29.10.1`).
 
 ---
 
@@ -53,12 +53,9 @@ All planned roadmap items in `src/main/java/br/gov/quixada/sports/iterations/pen
 
 ### A. Technical / Operational (Recommended Before `main` / Production)
 
-1. **Validate `V27` and `V28` against real MySQL 8.4 (Docker / Testcontainers):**
-   - `MySqlFlywayAndConstraintsTest` has been expanded with tests #5 (`V27` conditional uniques `uk_team_registration_competition_team_active`, `uk_category_competition_age_active`) and #6 (`V28` `uk_db_modality_name` and `db_users.version` optimistic lock).
-   - Still pending execution on a host with an active Docker daemon:
-     ```bash
-     ./mvnw -Dtest=MySqlFlywayAndConstraintsTest test
-     ```
+1. **Validate `V27` and `V28` against real MySQL 8.4 (Docker / Testcontainers) — Completed:**
+   - `MySqlFlywayAndConstraintsTest` was expanded with tests #5 (`V27` conditional uniques `uk_team_registration_competition_team_active`, `uk_category_competition_age_active`) and #6 (`V28` `uk_db_modality_name` and `db_users.version` optimistic lock).
+   - Executed `./mvnw -Dtest=MySqlFlywayAndConstraintsTest test` and full `./mvnw verify` against Testcontainers MySQL `8.4.13` (`Tests run: 6/6` and `666/666`, `0` skipped, `0` failures).
 2. **Production startup guard for default `SUPERADMIN` seed password (`V11` / `V17`) — Completed:**
    - Implemented `ProdSuperadminPasswordGuard` (`@Profile("prod & !superadmin-reset")`) failing startup cleanly if `admin@quixada.gov.br` still matches `admin@123`, directing operators to `docs/operacao/superadmin-recovery.md`. Covered by `ProdSuperadminPasswordGuardTest` (4 tests).
 
