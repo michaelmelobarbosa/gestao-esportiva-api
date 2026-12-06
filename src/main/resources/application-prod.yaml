@@ -41,7 +41,15 @@ api:
 
   security:
     token:
+      expiration: ${API_SECURITY_TOKEN_EXPIRATION:15m}
       refresh-expiration: ${API_SECURITY_REFRESH_TOKEN_EXPIRATION:7d}
+
+    cookie:
+      name: ${API_SECURITY_COOKIE_NAME:refresh_token}
+      path: ${API_SECURITY_COOKIE_PATH:/v1/auth}
+      same-site: ${API_SECURITY_COOKIE_SAME_SITE:Lax}
+      secure: ${API_SECURITY_COOKIE_SECURE:true}
+      domain: ${API_SECURITY_COOKIE_DOMAIN:}
 
     login-rate-limit:
       # The IP comes from request.getRemoteAddr(). If the API runs behind a proxy/LB,

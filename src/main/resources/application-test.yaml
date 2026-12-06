@@ -22,8 +22,15 @@ api:
     token:
       secret: segredo-de-teste-nao-usar-em-producao
       issuer: sports-management-api
-      expiration: 2h
+      expiration: 15m
       refresh-expiration: 7d
+
+    cookie:
+      name: refresh_token
+      path: /v1/auth
+      same-site: Lax
+      secure: false
+      domain: ""
 
     login-rate-limit:
       max-per-ip: 100
