@@ -32,6 +32,8 @@ public class StandingsService {
 
     private static final Locale PT_BR = Locale.of("pt", "BR");
 
+    public static final Comparator<StandingsResponse> CROSS_GROUP_COMPARATOR = createCrossGroupComparator();
+
     private static final Comparator<StandingRow> OVERALL_COMPARATOR = Comparator
             .comparingInt(StandingRow::points).reversed()
             .thenComparing(Comparator.comparingInt((StandingRow r) -> r.wins).reversed())
@@ -54,18 +56,36 @@ public class StandingsService {
             throw new InvalidRegistrationException("Category does not belong to the informed competition");
         }
 
-        Map<Long, StandingRow> rows = new LinkedHashMap<>();
-        teamRegistrationRepository.findByCompetitionIdAndCategoryIdAndStatus(
-                        competitionId, categoryId, RegistrationStatus.APPROVED)
-                .forEach(registration -> rows.put(registration.getId(), new StandingRow(registration)));
+        List<TeamRegistration> participants = teamRegistrationRepository
+                .findByCompetitionIdAndCategoryIdAndStatus(
+                        competitionId, categoryId, RegistrationStatus.APPROVED);
 
         List<Match> matches = repository.findCompletedWithScoreByCompetitionAndCategory(
                 competitionId, categoryId, MatchStatus.COMPLETED);
-        List<Match> validMatches = matches.stream().filter(this::matchValidForStandings).toList();
+        return calculateFromParticipantsAndMatches(participants, matches);
+    }
+
+    public List<StandingsResponse> calculateFromParticipantsAndMatches(List<TeamRegistration> participants,
+                                                                      List<Match> matches) {
+        Map<Long, StandingRow> rows = new LinkedHashMap<>();
+        if (participants != null) {
+            for (TeamRegistration registration : participants) {
+                if (registration != null && registration.getId() != null) {
+                    rows.put(registration.getId(), new StandingRow(registration));
+                }
+            }
+        }
+
+        List<Match> validMatches = matches == null
+                ? List.of()
+                : matches.stream().filter(this::matchValidForStandings).toList();
 
         for (Match match : validMatches) {
             TeamRegistration home = match.getHomeRegistration();
             TeamRegistration away = match.getAwayRegistration();
+            if (home == null || away == null) {
+                continue;
+            }
             StandingRow homeLine = rows.computeIfAbsent(home.getId(), id -> new StandingRow(home));
             StandingRow awayLine = rows.computeIfAbsent(away.getId(), id -> new StandingRow(away));
 
@@ -223,6 +243,31 @@ public class StandingsService {
         }
         groups.add(current);
         return groups;
+    }
+
+    private static Comparator<StandingsResponse> createCrossGroupComparator() {
+        Collator collator = Collator.getInstance(PT_BR);
+        collator.setStrength(Collator.PRIMARY);
+        return (a, b) -> {
+            int cmp = Double.compare(b.pointsPercentage(), a.pointsPercentage());
+            if (cmp != 0) return cmp;
+            cmp = Integer.compare(b.points(), a.points());
+            if (cmp != 0) return cmp;
+            cmp = Integer.compare(b.wins(), a.wins());
+            if (cmp != 0) return cmp;
+            cmp = Integer.compare(b.goalDifference(), a.goalDifference());
+            if (cmp != 0) return cmp;
+            cmp = Integer.compare(b.goalsFor(), a.goalsFor());
+            if (cmp != 0) return cmp;
+            String nameA = a.teamName() != null ? a.teamName() : "";
+            String nameB = b.teamName() != null ? b.teamName() : "";
+            cmp = collator.compare(nameA, nameB);
+            if (cmp != 0) return cmp;
+            cmp = nameA.compareToIgnoreCase(nameB);
+            if (cmp != 0) return cmp;
+            return Comparator.nullsLast(Long::compareTo)
+                    .compare(a.teamRegistrationId(), b.teamRegistrationId());
+        };
     }
 
     private static Comparator<StandingRow> createFallbackComparator() {

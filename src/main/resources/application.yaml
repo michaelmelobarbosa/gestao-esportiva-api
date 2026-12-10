@@ -28,8 +28,15 @@ api:
     token:
       secret: ${API_SECURITY_TOKEN_SECRET}
       issuer: sports-management-api
-      expiration: 2h
-      refresh-expiration: 7d
+      expiration: ${API_SECURITY_TOKEN_EXPIRATION:15m}
+      refresh-expiration: ${API_SECURITY_REFRESH_TOKEN_EXPIRATION:7d}
+
+    cookie:
+      name: ${API_SECURITY_COOKIE_NAME:refresh_token}
+      path: ${API_SECURITY_COOKIE_PATH:/v1/auth}
+      same-site: ${API_SECURITY_COOKIE_SAME_SITE:Lax}
+      secure: ${API_SECURITY_COOKIE_SECURE:false}
+      domain: ${API_SECURITY_COOKIE_DOMAIN:}
 
     login-rate-limit:
       max-per-ip: 100
@@ -38,7 +45,7 @@ api:
       max-keys: 100000
 
   cors:
-    allowed-origins: ${API_CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
+    allowed-origins: ${API_CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:4200,http://localhost:5173}
 
   audit:
     retention-days: 365

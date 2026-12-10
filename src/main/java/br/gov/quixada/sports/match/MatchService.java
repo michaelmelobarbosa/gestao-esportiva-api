@@ -10,10 +10,7 @@ import br.gov.quixada.sports.competition.CompetitionRepository;
 import br.gov.quixada.sports.competition.CompetitionStatus;
 import br.gov.quixada.sports.competition.exception.CompetitionNotEditableException;
 import br.gov.quixada.sports.competition.exception.CompetitionNotFoundException;
-import br.gov.quixada.sports.registration.TeamRegistration;
-import br.gov.quixada.sports.registration.TeamRegistrationRepository;
-import br.gov.quixada.sports.registration.RegistrationStatus;
-import br.gov.quixada.sports.registration.exception.TeamRegistrationNotFoundException;
+import br.gov.quixada.sports.match.dto.MatchAdministrativeDecisionRequest;
 import br.gov.quixada.sports.match.dto.MatchCreateRequest;
 import br.gov.quixada.sports.match.dto.MatchResultRequest;
 import br.gov.quixada.sports.match.dto.MatchScheduleGenerateRequest;
@@ -22,6 +19,18 @@ import br.gov.quixada.sports.match.exception.InvalidMatchException;
 import br.gov.quixada.sports.match.exception.MatchNotFoundException;
 import br.gov.quixada.sports.match.exception.MatchScheduleAlreadyExistsException;
 import br.gov.quixada.sports.match.exception.MatchStatusTransitionException;
+import br.gov.quixada.sports.registration.RegistrationStatus;
+import br.gov.quixada.sports.registration.TeamRegistration;
+import br.gov.quixada.sports.registration.TeamRegistrationRepository;
+import br.gov.quixada.sports.registration.exception.TeamRegistrationNotFoundException;
+import br.gov.quixada.sports.stage.FormatPreset;
+import br.gov.quixada.sports.stage.Stage;
+import br.gov.quixada.sports.stage.StageBlueprintCodec;
+import br.gov.quixada.sports.stage.StageConfig;
+import br.gov.quixada.sports.stage.StageProgressionService;
+import br.gov.quixada.sports.stage.StageRepository;
+import br.gov.quixada.sports.stage.StageStatus;
+import br.gov.quixada.sports.stage.StageType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -34,6 +43,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -41,17 +51,35 @@ public class MatchService {
 
     private static final List<MatchStatus> CANCELABLE_STATUSES =
             List.of(MatchStatus.SCHEDULED, MatchStatus.IN_PROGRESS);
+    private static final List<StageStatus> CANCELABLE_STAGE_STATUSES =
+            List.of(StageStatus.DRAFT, StageStatus.IN_PROGRESS);
 
     private final MatchRepository repository;
     private final TeamRegistrationRepository teamRegistrationRepository;
     private final CompetitionRepository competitionRepository;
     private final CategoryRepository categoryRepository;
     private final RoundRobinScheduler roundRobinScheduler;
+    private final StageRepository stageRepository;
+    private final StageBlueprintCodec stageBlueprintCodec;
+    private final StageProgressionService stageProgressionService;
     private final Clock clock;
 
     @Transactional(readOnly = true)
     public Page<Match> findAll(Long competitionId, Long categoryId, MatchStatus status, Pageable pageable) {
         return repository.search(competitionId, categoryId, status, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Match> findAll(Long competitionId,
+                               Long categoryId,
+                               Long stageId,
+                               Long groupId,
+                               MatchStatus status,
+                               Pageable pageable) {
+        if (stageId == null && groupId == null) {
+            return repository.search(competitionId, categoryId, status, pageable);
+        }
+        return repository.search(competitionId, categoryId, stageId, groupId, status, pageable);
     }
 
     @Transactional(readOnly = true)
@@ -64,7 +92,7 @@ public class MatchService {
     public Match create(MatchCreateRequest request) {
         var home = findRegistration(request.homeRegistrationId());
         var away = findRegistration(request.awayRegistrationId());
-        validateMatchData(request.round(), request.scheduledAt(), home, away, -1L);
+        validateMatchData(request.round(), request.scheduledAt(), home, away, null, -1L);
 
         var initialStatus = home.getCompetition().calculateStatus(LocalDate.now(clock))
                 == CompetitionStatus.CANCELED
@@ -92,15 +120,14 @@ public class MatchService {
 
         var home = findRegistration(request.homeRegistrationId());
         var away = findRegistration(request.awayRegistrationId());
-        validateMatchData(request.round(), request.scheduledAt(), home, away, id);
+        Long stageId = match.getStage() != null ? match.getStage().getId() : null;
+        validateMatchData(request.round(), request.scheduledAt(), home, away, stageId, id);
 
-        if (match.getHomeRegistration() != null
-                && match.getHomeRegistration().getCompetition() != null
-                && match.getHomeRegistration().getCategory() != null) {
-            Long existingCompId = match.getHomeRegistration().getCompetition().getId();
-            Long existingCatId = match.getHomeRegistration().getCategory().getId();
-            if (!home.getCompetition().getId().equals(existingCompId)
-                    || !home.getCategory().getId().equals(existingCatId)) {
+        Category existingCategory = match.resolveCategory();
+        Competition existingCompetition = match.resolveCompetition();
+        if (existingCompetition != null && existingCategory != null) {
+            if (!home.getCompetition().getId().equals(existingCompetition.getId())
+                    || !home.getCategory().getId().equals(existingCategory.getId())) {
                 throw new InvalidMatchException("Cannot move a match to another competition or category");
             }
         }
@@ -126,8 +153,13 @@ public class MatchService {
         if (status == MatchStatus.COMPLETED) {
             throw new InvalidMatchException("Use the result endpoint to finish the match");
         }
-        if (status == MatchStatus.IN_PROGRESS && match.getScheduledAt() == null) {
-            throw new InvalidMatchException("Match must have a scheduled date and time before starting");
+        if (status == MatchStatus.IN_PROGRESS) {
+            if (match.getHomeRegistration() == null || match.getAwayRegistration() == null) {
+                throw new InvalidMatchException("Both teams must be defined before starting the match");
+            }
+            if (match.getScheduledAt() == null) {
+                throw new InvalidMatchException("Match must have a scheduled date and time before starting");
+            }
         }
 
         match.changeStatus(status, LocalDateTime.now(clock));
@@ -154,7 +186,8 @@ public class MatchService {
             throw new InactiveCategoryException("Category is inactive and cannot generate matches");
         }
 
-        if (repository.existsActiveByCompetitionAndCategory(competitionId, categoryId, MatchStatus.CANCELED)) {
+        if (repository.existsActiveByCompetitionAndCategory(competitionId, categoryId, MatchStatus.CANCELED)
+                || stageRepository.existsByCategoryIdAndStatusNot(categoryId, StageStatus.CANCELED)) {
             throw new MatchScheduleAlreadyExistsException(
                     "Active matches already exist for this competition and category");
         }
@@ -175,6 +208,16 @@ public class MatchService {
                 ? null
                 : effectiveRequest.defaultVenue().trim();
 
+        Stage stage = stageRepository.save(Stage.builder()
+                .category(category)
+                .stageOrder(1)
+                .name("Round-Robin League")
+                .type(StageType.ROUND_ROBIN)
+                .formatPreset(FormatPreset.ROUND_ROBIN)
+                .status(StageStatus.IN_PROGRESS)
+                .configJson(stageBlueprintCodec.serialize(StageConfig.roundRobin(effectiveRequest.doubleRoundRobin())))
+                .build());
+
         List<Match> matches = new ArrayList<>(pairings.size());
         for (RoundRobinScheduler.ScheduledPairing pairing : pairings) {
             LocalDateTime matchTime = null;
@@ -191,6 +234,7 @@ public class MatchService {
                 }
             }
             matches.add(Match.builder()
+                    .stage(stage)
                     .round(pairing.round())
                     .scheduledAt(matchTime)
                     .venue(venue)
@@ -220,13 +264,21 @@ public class MatchService {
         if (match.getStatus() != MatchStatus.IN_PROGRESS) {
             throw new InvalidMatchException("Results can only be recorded for an IN_PROGRESS match");
         }
-        if (request.homeGoals() == null || request.awayGoals() == null
-                || request.homeGoals() < 0 || request.awayGoals() < 0) {
-            throw new InvalidMatchException("Goals cannot be null or negative");
+
+        if (request.walkoverWinnerRegistrationId() != null) {
+            recordWalkoverResult(match, request);
+        } else {
+            recordStandardOrPenaltyResult(match, request);
         }
 
-        match.recordResult(request.homeGoals(), request.awayGoals());
+        stageProgressionService.onMatchCompleted(match);
         return match;
+    }
+
+    @Transactional
+    public Match applyAdministrativeDecision(Long id, MatchAdministrativeDecisionRequest request) {
+        var match = findByIdOrThrowNotFound(id);
+        return stageProgressionService.applyAdministrativeDecision(match, request);
     }
 
     @Transactional(readOnly = true)
@@ -243,18 +295,112 @@ public class MatchService {
 
     @Transactional
     public void cancelByCompetition(Long competitionId) {
-        repository.cancelByCompetition(competitionId, CANCELABLE_STATUSES, MatchStatus.CANCELED,
-                LocalDateTime.now(clock));
+        LocalDateTime now = LocalDateTime.now(clock);
+        repository.cancelByCompetition(competitionId, CANCELABLE_STATUSES, MatchStatus.CANCELED, now);
+        stageRepository.cancelByCompetition(competitionId, CANCELABLE_STAGE_STATUSES, StageStatus.CANCELED, now);
     }
 
     @Transactional
     public void cancelByRegistration(Long registrationId) {
-        repository.cancelByRegistration(registrationId, CANCELABLE_STATUSES, MatchStatus.CANCELED,
-                LocalDateTime.now(clock));
+        LocalDateTime now = LocalDateTime.now(clock);
+        List<Stage> affectedGroupStages = stageProgressionService
+                .handleKnockoutWithdrawalsAndFindAffectedGroupStages(registrationId, now);
+        repository.cancelByRegistration(registrationId, CANCELABLE_STATUSES, MatchStatus.CANCELED, now);
+        stageProgressionService.checkCompletionForStages(affectedGroupStages);
     }
 
-    private void validateMatchData(Integer round, LocalDateTime scheduledAt,
-                              TeamRegistration home, TeamRegistration away, Long ignoredId) {
+    private void recordWalkoverResult(Match match, MatchResultRequest request) {
+        if (match.getHomeRegistration() == null || match.getAwayRegistration() == null) {
+            throw new InvalidMatchException("Both teams must be defined to record a walkover");
+        }
+        if (request.homePenaltyGoals() != null || request.awayPenaltyGoals() != null) {
+            throw new InvalidMatchException("Penalty shootout goals are not allowed on a walkover");
+        }
+        if ((request.homeGoals() == null) != (request.awayGoals() == null)) {
+            throw new InvalidMatchException("Both home and away goals must be provided together");
+        }
+
+        Long winnerId = request.walkoverWinnerRegistrationId();
+        TeamRegistration home = match.getHomeRegistration();
+        TeamRegistration away = match.getAwayRegistration();
+        TeamRegistration winner;
+        boolean homeWins;
+        if (Objects.equals(home.getId(), winnerId)) {
+            winner = home;
+            homeWins = true;
+        } else if (Objects.equals(away.getId(), winnerId)) {
+            winner = away;
+            homeWins = false;
+        } else {
+            throw new InvalidMatchException("Walkover winner registration does not belong to this match");
+        }
+
+        int homeGoals = request.homeGoals() != null ? request.homeGoals() : (homeWins ? 3 : 0);
+        int awayGoals = request.awayGoals() != null ? request.awayGoals() : (homeWins ? 0 : 3);
+        if (homeGoals < 0 || awayGoals < 0) {
+            throw new InvalidMatchException("Goals cannot be null or negative");
+        }
+        if (request.notes() != null) {
+            match.updateNotes(request.notes());
+        }
+        match.recordResult(homeGoals, awayGoals, null, null, winner, MatchResolutionType.WALKOVER);
+    }
+
+    private void recordStandardOrPenaltyResult(Match match, MatchResultRequest request) {
+        Integer homeGoals = request.homeGoals();
+        Integer awayGoals = request.awayGoals();
+        if (homeGoals == null || awayGoals == null || homeGoals < 0 || awayGoals < 0) {
+            throw new InvalidMatchException("Goals cannot be null or negative");
+        }
+
+        Integer homePen = request.homePenaltyGoals();
+        Integer awayPen = request.awayPenaltyGoals();
+        if ((homePen == null) != (awayPen == null)) {
+            throw new InvalidMatchException("Both home and away penalty goals must be provided together");
+        }
+
+        if (!match.isKnockout() && homePen != null) {
+            throw new InvalidMatchException("Penalty shootout goals are only allowed in knockout matches");
+        }
+
+        TeamRegistration winner = null;
+        MatchResolutionType resolutionType = MatchResolutionType.REGULAR_TIME;
+
+        if (match.isKnockout()) {
+            if (homeGoals.equals(awayGoals)) {
+                if (homePen == null || awayPen == null || homePen.equals(awayPen)) {
+                    throw new InvalidMatchException(
+                            "Knockout match tied in regular time requires a non-tied penalty shootout");
+                }
+                winner = homePen > awayPen ? match.getHomeRegistration() : match.getAwayRegistration();
+                resolutionType = MatchResolutionType.PENALTIES;
+            } else {
+                if (homePen != null) {
+                    throw new InvalidMatchException(
+                            "Penalty shootout goals are only allowed when regular time ends in a draw");
+                }
+                winner = homeGoals > awayGoals ? match.getHomeRegistration() : match.getAwayRegistration();
+            }
+        } else {
+            if (homeGoals > awayGoals) {
+                winner = match.getHomeRegistration();
+            } else if (awayGoals > homeGoals) {
+                winner = match.getAwayRegistration();
+            }
+        }
+
+        if (request.notes() != null) {
+            match.updateNotes(request.notes());
+        }
+        match.recordResult(homeGoals, awayGoals, homePen, awayPen, winner, resolutionType);
+    }
+
+    private void validateMatchData(Integer round,
+                                   LocalDateTime scheduledAt,
+                                   TeamRegistration home,
+                                   TeamRegistration away,
+                                   Long stageId,
+                                   Long ignoredId) {
         if (home.getId().equals(away.getId())) {
             throw new InvalidMatchException("Home and away teams must be different");
         }
@@ -276,17 +422,23 @@ public class MatchService {
             }
         }
 
-        if (repository.existsMatchupInRound(home.getId(), away.getId(), round,
-                ignoredId, MatchStatus.CANCELED)) {
+        boolean matchupExists = stageId == null
+                ? repository.existsMatchupInRound(home.getId(), away.getId(), round, ignoredId, MatchStatus.CANCELED)
+                : repository.existsMatchupInRoundForStage(
+                        home.getId(), away.getId(), round, stageId, ignoredId, MatchStatus.CANCELED);
+        if (matchupExists) {
             throw new InvalidMatchException("A match already exists between these teams in this round");
         }
 
-        if (repository.existsTeamInRound(List.of(home.getId(), away.getId()), round,
-                ignoredId, MatchStatus.CANCELED)) {
+        List<Long> regIds = List.of(home.getId(), away.getId());
+        boolean teamInRound = stageId == null
+                ? repository.existsTeamInRound(regIds, round, ignoredId, MatchStatus.CANCELED)
+                : repository.existsTeamInRoundForStage(regIds, round, stageId, ignoredId, MatchStatus.CANCELED);
+        if (teamInRound) {
             throw new InvalidMatchException("One of the teams already has a match in this round");
         }
 
-        if (scheduledAt != null && repository.existsScheduleConflict(List.of(home.getId(), away.getId()), scheduledAt,
+        if (scheduledAt != null && repository.existsScheduleConflict(regIds, scheduledAt,
                 ignoredId, MatchStatus.CANCELED)) {
             throw new InvalidMatchException("One of the teams already has a match at this time");
         }

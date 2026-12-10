@@ -16,11 +16,23 @@ import br.gov.quixada.sports.club.ClubStatus;
 import br.gov.quixada.sports.competition.Competition;
 import br.gov.quixada.sports.competition.CompetitionRepository;
 import br.gov.quixada.sports.competition.CompetitionStatus;
+import br.gov.quixada.sports.match.Match;
+import br.gov.quixada.sports.match.MatchRepository;
+import br.gov.quixada.sports.match.MatchStatus;
 import br.gov.quixada.sports.modality.Modality;
 import br.gov.quixada.sports.modality.ModalityRepository;
 import br.gov.quixada.sports.modality.ModalityService;
 import br.gov.quixada.sports.modality.ModalityStatus;
 import br.gov.quixada.sports.modality.exception.ModalityAlreadyExistsException;
+import br.gov.quixada.sports.stage.FormatPreset;
+import br.gov.quixada.sports.stage.Stage;
+import br.gov.quixada.sports.stage.StageGroup;
+import br.gov.quixada.sports.stage.StageGroupRepository;
+import br.gov.quixada.sports.stage.StageGroupTeam;
+import br.gov.quixada.sports.stage.StageGroupTeamRepository;
+import br.gov.quixada.sports.stage.StageRepository;
+import br.gov.quixada.sports.stage.StageStatus;
+import br.gov.quixada.sports.stage.StageType;
 import br.gov.quixada.sports.registration.AthleteRegistration;
 import br.gov.quixada.sports.registration.AthleteRegistrationRepository;
 import br.gov.quixada.sports.registration.AthleteRegistrationService;
@@ -107,6 +119,18 @@ public class MySqlFlywayAndConstraintsTest extends AbstractMySqlIntegrationTest 
 
     @Autowired
     private ModalityService modalityService;
+
+    @Autowired
+    private StageRepository stageRepository;
+
+    @Autowired
+    private StageGroupRepository stageGroupRepository;
+
+    @Autowired
+    private StageGroupTeamRepository stageGroupTeamRepository;
+
+    @Autowired
+    private MatchRepository matchRepository;
 
     @Test
     @DisplayName("1. Flyway applied migrations cleanly and seeded superadmin exists with tokenVersion == 0")
@@ -291,6 +315,50 @@ public class MySqlFlywayAndConstraintsTest extends AbstractMySqlIntegrationTest 
         copy2.setUsername("second-writer");
         assertThatThrownBy(() -> userRepository.saveAndFlush(copy2))
                 .isInstanceOf(ObjectOptimisticLockingFailureException.class);
+    }
+
+    @Test
+    @DisplayName("7. V29 stage tables, conditional stage order unique, group team unique, and TBD matches work in MySQL")
+    void v29StageAndTbdMatchesWorkInMySql() {
+        Modality modality = createPersistedModality("Futsal V29");
+        Competition competition = createPersistedCompetition("Copa Quixadá V29", modality);
+        Category category = createPersistedCategory("Adulto V29", competition);
+        Club club = createPersistedClub("Clube Quixadá V29");
+        Team team = createPersistedTeam("Estrela V29", club, modality);
+        TeamRegistration reg = createPersistedTeamRegistration(competition, category, team);
+
+        Stage groupStage = stageRepository.save(Stage.builder()
+                .category(category)
+                .stageOrder(1)
+                .name("Group Stage")
+                .type(StageType.GROUP_STAGE)
+                .formatPreset(FormatPreset.GROUPS_AND_PLAYOFFS)
+                .status(StageStatus.DRAFT)
+                .build());
+
+        StageGroup groupA = stageGroupRepository.save(StageGroup.builder()
+                .stage(groupStage)
+                .code("A")
+                .name("Group A")
+                .groupOrder(1)
+                .build());
+
+        StageGroupTeam sgt = stageGroupTeamRepository.save(StageGroupTeam.builder()
+                .stage(groupStage)
+                .group(groupA)
+                .teamRegistration(reg)
+                .seed(1)
+                .build());
+        assertThat(sgt.getId()).isNotNull();
+
+        Match tbdMatch = matchRepository.save(Match.builder()
+                .stage(groupStage)
+                .round(1)
+                .bracketPosition(1)
+                .status(MatchStatus.SCHEDULED)
+                .build());
+        assertThat(tbdMatch.getId()).isNotNull();
+        assertThat(tbdMatch.getHomeRegistration()).isNull();
     }
 
     private Athlete buildAthlete(String fullName, String cpf) {

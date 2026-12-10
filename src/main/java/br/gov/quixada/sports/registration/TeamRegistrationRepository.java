@@ -38,6 +38,9 @@ public interface TeamRegistrationRepository extends JpaRepository<TeamRegistrati
     List<TeamRegistration> findByCompetitionIdAndCategoryIdAndStatus(Long competitionId, Long categoryId,
                                                                     RegistrationStatus status);
 
+    long countByCompetitionIdAndCategoryIdAndStatus(Long competitionId, Long categoryId,
+                                                    RegistrationStatus status);
+
     boolean existsByTeamIdAndStatusIn(Long teamId, Collection<RegistrationStatus> statuses);
 
     boolean existsByCategoryIdAndStatusIn(Long categoryId, Collection<RegistrationStatus> statuses);

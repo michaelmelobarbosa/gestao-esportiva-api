@@ -30,6 +30,7 @@ import java.util.List;
 @EnableMethodSecurity
 @EnableConfigurationProperties({
         TokenProperties.class,
+        AuthCookieProperties.class,
         CorsProperties.class,
         LoginRateLimitProperties.class,
         UserAuditRetentionProperties.class
@@ -39,7 +40,7 @@ public class SecurityConfig {
 
     private static final List<String> CORS_METHODS =
             List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS");
-    private static final List<String> CORS_HEADERS = List.of("Authorization", "Content-Type");
+    private static final List<String> CORS_HEADERS = List.of("Authorization", "Content-Type", "X-Requested-With");
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final RestAuthenticationEntryPoint restAuthenticationEntryPoint;
@@ -61,6 +62,7 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST, "/v1/auth/login", "/v1/auth/register", "/v1/auth/refresh").permitAll()
                         .requestMatchers(HttpMethod.POST, "/v1/auth/logout").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/v1/auth/me").authenticated()
                         .requestMatchers(HttpMethod.GET, "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers(HttpMethod.GET, "/v1/users/audit", "/v1/users/audit/**").hasRole("SUPERADMIN")
                         .requestMatchers(HttpMethod.GET, "/v1/users", "/v1/users/**")
@@ -104,6 +106,7 @@ public class SecurityConfig {
         configuration.setAllowedOrigins(corsProperties.allowedOrigins());
         configuration.setAllowedMethods(CORS_METHODS);
         configuration.setAllowedHeaders(CORS_HEADERS);
+        configuration.setAllowCredentials(true);
         configuration.setExposedHeaders(List.of("Location", "Retry-After", "Content-Disposition"));
         configuration.setMaxAge(3600L);
 

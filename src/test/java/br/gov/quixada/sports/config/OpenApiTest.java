@@ -32,6 +32,7 @@ class OpenApiTest {
                 .andExpect(jsonPath("$.paths['/v1/auth/login']").exists())
                 .andExpect(jsonPath("$.paths['/v1/auth/refresh']").exists())
                 .andExpect(jsonPath("$.paths['/v1/auth/logout']").exists())
+                .andExpect(jsonPath("$.paths['/v1/auth/me']").exists())
                 .andExpect(jsonPath("$.paths['/v1/competitions/{competitionId}/categories/{categoryId}/matches/generate']").exists())
                 .andExpect(jsonPath("$.paths['/v1/users/audit/export']").exists())
                 .andExpect(content().string(not(containsString("/v{version}/"))));

@@ -365,4 +365,16 @@ class StandingsServiceTest {
         assertThat(standings).extracting(StandingsResponse::teamName)
                 .containsExactly("Águia", "Bola", "Zebra");
     }
+
+    @Test
+    @DisplayName("CROSS_GROUP_COMPARATOR should rank by pointsPercentage before raw points for uneven groups")
+    void crossGroupComparatorShouldPreferPointsPercentage() {
+        var group3Team = new StandingsResponse(2, 10L, 10L, "3-Team Group 2nd", 4, 2, 1, 1, 0, 3, 1, 2, 66.67);
+        var group4Team = new StandingsResponse(2, 20L, 20L, "4-Team Group 2nd", 5, 3, 1, 2, 0, 4, 2, 2, 55.56);
+
+        var list = new ArrayList<>(List.of(group4Team, group3Team));
+        list.sort(StandingsService.CROSS_GROUP_COMPARATOR);
+
+        assertThat(list).extracting(StandingsResponse::teamRegistrationId).containsExactly(10L, 20L);
+    }
 }

@@ -58,7 +58,8 @@ class MatchScheduleControllerTest {
         return new MatchSummaryResponse(
                 id, round, scheduledAt, venue,
                 MatchStatus.SCHEDULED, null, null,
-                100L, 200L, 101L, "Lions FC", 102L, "Eagles FC"
+                100L, 200L, 101L, "Lions FC", 102L, "Eagles FC",
+                null, null, null, null, false, null, null, null, null
         );
     }
 

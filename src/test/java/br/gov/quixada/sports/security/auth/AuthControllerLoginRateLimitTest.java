@@ -1,14 +1,19 @@
 package br.gov.quixada.sports.security.auth;
 
+import br.gov.quixada.sports.security.config.AuthCookieProperties;
 import br.gov.quixada.sports.security.config.LoginRateLimitProperties;
 import br.gov.quixada.sports.security.jwt.JwtService;
 import br.gov.quixada.sports.security.jwt.RefreshTokenService;
+import br.gov.quixada.sports.security.jwt.TokenProperties;
 import br.gov.quixada.sports.security.users.User;
 import br.gov.quixada.sports.security.users.UserDetailsAdapter;
+import br.gov.quixada.sports.security.users.UserMapper;
 import br.gov.quixada.sports.security.users.UserRole;
+import br.gov.quixada.sports.security.users.dto.UserResponse;
 import br.gov.quixada.sports.support.ClockTimeMeter;
 import br.gov.quixada.sports.support.ControllerTestSupport;
 import br.gov.quixada.sports.support.MutableClock;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -115,8 +120,10 @@ class AuthControllerLoginRateLimitTest {
         mockMvc.perform(loginFrom(IP)).andExpect(status().isUnauthorized());
         mockMvc.perform(loginFrom(IP))
                 .andExpect(status().isOk())
+                .andExpect(header().exists(HttpHeaders.SET_COOKIE))
                 .andExpect(jsonPath("$.token").value("token"))
-                .andExpect(jsonPath("$.refreshToken").value("refresh-token"));
+                .andExpect(jsonPath("$.user.email").value("john@example.com"))
+                .andExpect(jsonPath("$.refreshToken").doesNotExist());
         mockMvc.perform(loginFrom(IP)).andExpect(status().isUnauthorized());
     }
 
@@ -202,7 +209,25 @@ class AuthControllerLoginRateLimitTest {
     private void configure(long maxPerIp, long maxPerIpEmail) {
         var properties = new LoginRateLimitProperties(maxPerIp, maxPerIpEmail, WINDOW, 1000);
         var limiter = new LoginRateLimiter(properties, new ClockTimeMeter(clock));
-        var controller = new AuthController(authService, authenticationManager, jwtService, refreshTokenService, limiter);
+        var cookieProperties = new AuthCookieProperties("refresh_token", "/v1/auth", "Lax", false, "");
+        var tokenProperties = new TokenProperties(
+                "segredo-de-teste-nao-usar-em-producao",
+                "sports-management-api",
+                Duration.ofMinutes(15),
+                Duration.ofDays(7)
+        );
+        var cookieService = new RefreshTokenCookieService(cookieProperties, tokenProperties);
+        UserMapper userMapper = user -> new UserResponse(
+                user.getId(), user.getUsername(), user.getEmail(), user.getRole(), user.getStatus());
+        var controller = new AuthController(
+                authService,
+                authenticationManager,
+                jwtService,
+                refreshTokenService,
+                cookieService,
+                userMapper,
+                limiter
+        );
         mockMvc = ControllerTestSupport.mockMvc(controller);
     }
 
@@ -240,10 +265,7 @@ class AuthControllerLoginRateLimitTest {
 
     private MockHttpServletRequestBuilder refreshFrom(String ip) {
         return post("/v1/auth/refresh")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""
-                        {"refreshToken":"tok"}
-                        """)
+                .cookie(new Cookie("refresh_token", "tok"))
                 .with(request -> {
                     request.setRemoteAddr(ip);
                     return request;

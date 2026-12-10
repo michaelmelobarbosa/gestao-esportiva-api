@@ -1,17 +1,29 @@
 package br.gov.quixada.sports.match.dto;
 
 import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 
 public record MatchResultRequest(
-        @NotNull(message = "Home goals are required")
         @PositiveOrZero(message = "Home goals cannot be negative")
         @Max(value = 999, message = "Home goals cannot exceed 999")
         Integer homeGoals,
-        @NotNull(message = "Away goals are required")
         @PositiveOrZero(message = "Away goals cannot be negative")
         @Max(value = 999, message = "Away goals cannot exceed 999")
-        Integer awayGoals
+        Integer awayGoals,
+        @PositiveOrZero(message = "Home penalty goals cannot be negative")
+        @Max(value = 99, message = "Home penalty goals cannot exceed 99")
+        Integer homePenaltyGoals,
+        @PositiveOrZero(message = "Away penalty goals cannot be negative")
+        @Max(value = 99, message = "Away penalty goals cannot exceed 99")
+        Integer awayPenaltyGoals,
+        @Positive(message = "Walkover winner registration id must be positive")
+        Long walkoverWinnerRegistrationId,
+        @Size(max = 500, message = "Notes must have at most 500 characters")
+        String notes
 ) {
+    public MatchResultRequest(Integer homeGoals, Integer awayGoals) {
+        this(homeGoals, awayGoals, null, null, null, null);
+    }
 }
