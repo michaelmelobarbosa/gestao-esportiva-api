@@ -22,6 +22,9 @@ import br.gov.quixada.sports.shared.Address;
 import br.gov.quixada.sports.registration.TeamRegistration;
 import br.gov.quixada.sports.registration.RegistrationStatus;
 import br.gov.quixada.sports.modality.Modality;
+import br.gov.quixada.sports.stage.Stage;
+import br.gov.quixada.sports.stage.StageStatus;
+import br.gov.quixada.sports.stage.StageType;
 
 @DataJpaTest
 @DisplayName("Match — persistence")
@@ -218,5 +221,51 @@ class MatchRepositoryTest {
                 compId, catId, MatchStatus.COMPLETED);
 
         assertThat(results).extracting(Match::getId).containsExactly(completed.getId());
+    }
+
+    @Test
+    @DisplayName("should search TBD knockout matches by stage and exclude knockout from legacy standings query")
+    void shouldSupportTbdKnockoutMatchesAndExcludeFromStandings() {
+        var scenario = scenario();
+        Long compId = scenario.competition().getId();
+        Long catId = scenario.category().getId();
+
+        var knockoutStage = entityManager.persistFlushFind(Stage.builder()
+                .category(scenario.category())
+                .stageOrder(1)
+                .name("Playoffs")
+                .type(StageType.KNOCKOUT)
+                .status(StageStatus.IN_PROGRESS)
+                .build());
+
+        var tbdMatch = entityManager.persistFlushFind(Match.builder()
+                .stage(knockoutStage)
+                .round(2)
+                .bracketPosition(1)
+                .status(MatchStatus.SCHEDULED)
+                .build());
+
+        var completedKnockout = entityManager.persistFlushFind(Match.builder()
+                .stage(knockoutStage)
+                .round(1)
+                .bracketPosition(1)
+                .homeRegistration(scenario.registration())
+                .awayRegistration(scenario.registration())
+                .homeGoals(3)
+                .awayGoals(1)
+                .winnerRegistration(scenario.registration())
+                .resolutionType(MatchResolutionType.REGULAR_TIME)
+                .status(MatchStatus.COMPLETED)
+                .build());
+
+        entityManager.clear();
+
+        var page = repository.search(compId, catId, knockoutStage.getId(), null, null, PageRequest.of(0, 10));
+        assertThat(page.getContent()).extracting(Match::getId)
+                .containsExactlyInAnyOrder(tbdMatch.getId(), completedKnockout.getId());
+
+        List<Match> standingsMatches = repository.findCompletedWithScoreByCompetitionAndCategory(
+                compId, catId, MatchStatus.COMPLETED);
+        assertThat(standingsMatches).isEmpty();
     }
 }

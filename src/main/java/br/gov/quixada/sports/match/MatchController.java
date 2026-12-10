@@ -1,5 +1,6 @@
 package br.gov.quixada.sports.match;
 
+import br.gov.quixada.sports.match.dto.MatchAdministrativeDecisionRequest;
 import br.gov.quixada.sports.match.dto.MatchCreateRequest;
 import br.gov.quixada.sports.match.dto.MatchNotesRequest;
 import br.gov.quixada.sports.match.dto.MatchResponse;
@@ -31,14 +32,18 @@ public class MatchController {
     private final MatchService service;
     private final MatchMapper mapper;
 
-    @Operation(summary = "List matches with optional competition, category, and status filter")
+    @Operation(summary = "List matches with optional competition, category, stage, group, and status filter")
     @GetMapping
     public ResponseEntity<Page<MatchSummaryResponse>> findAll(
             @RequestParam(required = false) @Positive Long competitionId,
             @RequestParam(required = false) @Positive Long categoryId,
+            @RequestParam(required = false) @Positive Long stageId,
+            @RequestParam(required = false) @Positive Long groupId,
             @RequestParam(required = false) MatchStatus status,
             Pageable pageable) {
-        return ResponseEntity.ok(service.findAll(competitionId, categoryId, status, pageable).map(mapper::toSummary));
+        return ResponseEntity.ok(
+                service.findAll(competitionId, categoryId, stageId, groupId, status, pageable)
+                        .map(mapper::toSummary));
     }
 
     @Operation(summary = "Find match by ID")
@@ -77,6 +82,14 @@ public class MatchController {
     public ResponseEntity<MatchResponse> recordResult(@PathVariable @Positive Long id,
                                                               @RequestBody @Valid MatchResultRequest request) {
         return ResponseEntity.ok(mapper.toResponse(service.recordResult(id, request)));
+    }
+
+    @Operation(summary = "Apply post-match administrative decision override")
+    @PatchMapping("/{id}/administrative-decision")
+    public ResponseEntity<MatchResponse> applyAdministrativeDecision(
+            @PathVariable @Positive Long id,
+            @RequestBody @Valid MatchAdministrativeDecisionRequest request) {
+        return ResponseEntity.ok(mapper.toResponse(service.applyAdministrativeDecision(id, request)));
     }
 
     /**

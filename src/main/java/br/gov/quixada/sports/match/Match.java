@@ -1,6 +1,11 @@
 package br.gov.quixada.sports.match;
 
+import br.gov.quixada.sports.category.Category;
+import br.gov.quixada.sports.competition.Competition;
 import br.gov.quixada.sports.registration.TeamRegistration;
+import br.gov.quixada.sports.stage.Stage;
+import br.gov.quixada.sports.stage.StageGroup;
+import br.gov.quixada.sports.stage.StageType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -62,26 +67,81 @@ public class Match {
     /** Informational: set only on the transition to CANCELED. */
     private LocalDateTime canceledAt;
 
-    @ManyToOne(optional = false, fetch = FetchType.LAZY)
-    @JoinColumn(name = "home_registration_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "home_registration_id")
     private TeamRegistration homeRegistration;
 
-    @ManyToOne(optional = false, fetch = FetchType.LAZY)
-    @JoinColumn(name = "away_registration_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "away_registration_id")
     private TeamRegistration awayRegistration;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "stage_id")
+    private Stage stage;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "group_id")
+    private StageGroup group;
+
+    private Integer bracketPosition;
+
+    @Column(name = "is_third_place", nullable = false)
+    @Builder.Default
+    private boolean thirdPlace = false;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "next_match_id")
+    private Match nextMatch;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 10)
+    private BracketSlot nextMatchSlot;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "loser_next_match_id")
+    private Match loserNextMatch;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 10)
+    private BracketSlot loserNextMatchSlot;
+
+    private Integer homePenaltyGoals;
+
+    private Integer awayPenaltyGoals;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "winner_registration_id")
+    private TeamRegistration winnerRegistration;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 30)
+    private MatchResolutionType resolutionType;
 
     public void setRegistrations(TeamRegistration home, TeamRegistration away) {
         this.homeRegistration = home;
         this.awayRegistration = away;
     }
 
+    public void assignSlot(BracketSlot slot, TeamRegistration registration) {
+        if (slot == BracketSlot.HOME) {
+            this.homeRegistration = registration;
+        } else if (slot == BracketSlot.AWAY) {
+            this.awayRegistration = registration;
+        }
+    }
+
     public void updateDetails(Integer round, LocalDateTime scheduledAt, String venue,
-                               TeamRegistration home, TeamRegistration away) {
+                              TeamRegistration home, TeamRegistration away) {
         this.round = round;
         this.scheduledAt = scheduledAt;
         this.venue = venue;
         this.homeRegistration = home;
         this.awayRegistration = away;
+    }
+
+    public void updateScheduleDetails(LocalDateTime scheduledAt, String venue) {
+        this.scheduledAt = scheduledAt;
+        this.venue = venue;
     }
 
     public void changeStatus(MatchStatus newStatus, LocalDateTime now) {
@@ -107,9 +167,77 @@ public class Match {
     }
 
     public void recordResult(Integer homeGoals, Integer awayGoals) {
+        TeamRegistration winner = null;
+        if (homeGoals != null && awayGoals != null) {
+            if (homeGoals > awayGoals) {
+                winner = this.homeRegistration;
+            } else if (awayGoals > homeGoals) {
+                winner = this.awayRegistration;
+            }
+        }
+        recordResult(homeGoals, awayGoals, null, null, winner, MatchResolutionType.REGULAR_TIME);
+    }
+
+    public void recordResult(Integer homeGoals,
+                             Integer awayGoals,
+                             Integer homePenaltyGoals,
+                             Integer awayPenaltyGoals,
+                             TeamRegistration winner,
+                             MatchResolutionType resolutionType) {
         this.homeGoals = homeGoals;
         this.awayGoals = awayGoals;
+        this.homePenaltyGoals = homePenaltyGoals;
+        this.awayPenaltyGoals = awayPenaltyGoals;
+        this.winnerRegistration = winner;
+        this.resolutionType = resolutionType;
         this.status = MatchStatus.COMPLETED;
+    }
+
+    public void applyAdministrativeDecision(Integer homeGoals,
+                                            Integer awayGoals,
+                                            Integer homePenaltyGoals,
+                                            Integer awayPenaltyGoals,
+                                            TeamRegistration winner,
+                                            String notes) {
+        this.homeGoals = homeGoals;
+        this.awayGoals = awayGoals;
+        this.homePenaltyGoals = homePenaltyGoals;
+        this.awayPenaltyGoals = awayPenaltyGoals;
+        this.winnerRegistration = winner;
+        this.resolutionType = MatchResolutionType.ADMINISTRATIVE_DECISION;
+        this.notes = normalizeNotes(notes);
+        this.status = MatchStatus.COMPLETED;
+    }
+
+    public boolean isKnockout() {
+        return this.stage != null && this.stage.getType() == StageType.KNOCKOUT;
+    }
+
+    public Category resolveCategory() {
+        if (this.stage != null && this.stage.getCategory() != null) {
+            return this.stage.getCategory();
+        }
+        if (this.homeRegistration != null && this.homeRegistration.getCategory() != null) {
+            return this.homeRegistration.getCategory();
+        }
+        if (this.awayRegistration != null) {
+            return this.awayRegistration.getCategory();
+        }
+        return null;
+    }
+
+    public Competition resolveCompetition() {
+        Category category = resolveCategory();
+        if (category != null && category.getCompetition() != null) {
+            return category.getCompetition();
+        }
+        if (this.homeRegistration != null && this.homeRegistration.getCompetition() != null) {
+            return this.homeRegistration.getCompetition();
+        }
+        if (this.awayRegistration != null) {
+            return this.awayRegistration.getCompetition();
+        }
+        return null;
     }
 
     @PrePersist

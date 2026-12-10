@@ -40,6 +40,11 @@ import br.gov.quixada.sports.match.exception.InvalidMatchException;
 import br.gov.quixada.sports.match.exception.MatchNotFoundException;
 import br.gov.quixada.sports.match.exception.MatchScheduleAlreadyExistsException;
 import br.gov.quixada.sports.match.exception.MatchStatusTransitionException;
+import br.gov.quixada.sports.stage.exception.InvalidStageConfigurationException;
+import br.gov.quixada.sports.stage.exception.StageAlreadyConfiguredException;
+import br.gov.quixada.sports.stage.exception.StageNotEditableException;
+import br.gov.quixada.sports.stage.exception.StageNotFoundException;
+import br.gov.quixada.sports.stage.exception.StageProgressionConflictException;
 import br.gov.quixada.sports.security.auth.exception.EmailAlreadyRegisteredException;
 import br.gov.quixada.sports.security.auth.exception.InvalidRefreshTokenException;
 import br.gov.quixada.sports.security.auth.exception.TooManyAttemptsException;
@@ -309,6 +314,35 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MatchScheduleAlreadyExistsException.class)
     public ResponseEntity<ApiError> handleMatchScheduleAlreadyExists(MatchScheduleAlreadyExistsException ex,
                                                                      HttpServletRequest request) {
+        return build(HttpStatus.CONFLICT, ex.getMessage(), request, List.of());
+    }
+
+    @ExceptionHandler(StageNotFoundException.class)
+    public ResponseEntity<ApiError> handleStageNotFound(StageNotFoundException ex, HttpServletRequest request) {
+        return build(HttpStatus.NOT_FOUND, ex.getMessage(), request, List.of());
+    }
+
+    @ExceptionHandler(InvalidStageConfigurationException.class)
+    public ResponseEntity<ApiError> handleInvalidStageConfiguration(InvalidStageConfigurationException ex,
+                                                                      HttpServletRequest request) {
+        return build(HttpStatus.BAD_REQUEST, ex.getMessage(), request, List.of());
+    }
+
+    @ExceptionHandler(StageAlreadyConfiguredException.class)
+    public ResponseEntity<ApiError> handleStageAlreadyConfigured(StageAlreadyConfiguredException ex,
+                                                                   HttpServletRequest request) {
+        return build(HttpStatus.CONFLICT, ex.getMessage(), request, List.of());
+    }
+
+    @ExceptionHandler(StageNotEditableException.class)
+    public ResponseEntity<ApiError> handleStageNotEditable(StageNotEditableException ex,
+                                                           HttpServletRequest request) {
+        return build(HttpStatus.CONFLICT, ex.getMessage(), request, List.of());
+    }
+
+    @ExceptionHandler(StageProgressionConflictException.class)
+    public ResponseEntity<ApiError> handleStageProgressionConflict(StageProgressionConflictException ex,
+                                                                   HttpServletRequest request) {
         return build(HttpStatus.CONFLICT, ex.getMessage(), request, List.of());
     }
 

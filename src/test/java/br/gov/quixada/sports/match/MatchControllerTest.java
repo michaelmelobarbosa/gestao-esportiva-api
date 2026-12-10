@@ -17,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.LocalDateTime;
 import java.util.List;
 
+import br.gov.quixada.sports.match.dto.MatchAdministrativeDecisionRequest;
 import br.gov.quixada.sports.match.dto.MatchCreateRequest;
 import br.gov.quixada.sports.match.dto.MatchResponse;
 import br.gov.quixada.sports.match.dto.MatchResultRequest;
@@ -25,6 +26,8 @@ import br.gov.quixada.sports.match.dto.MatchUpdateRequest;
 import br.gov.quixada.sports.match.exception.InvalidMatchException;
 import br.gov.quixada.sports.match.exception.MatchNotFoundException;
 import br.gov.quixada.sports.match.exception.MatchStatusTransitionException;
+import br.gov.quixada.sports.stage.StageType;
+import br.gov.quixada.sports.stage.exception.StageProgressionConflictException;
 import br.gov.quixada.sports.support.ControllerTestSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -95,7 +98,8 @@ class MatchControllerTest {
                 100L, "Municipal Cup", 200L, "U-20",
                 10L, 101L, "Lions FC",
                 20L, 102L, "Eagles FC",
-                notes, null
+                notes, null,
+                null, null, null, null, null, false, null, null, null, null, null, null
         );
     }
 
@@ -103,7 +107,8 @@ class MatchControllerTest {
         return new MatchSummaryResponse(
                 1L, 1, LocalDateTime.of(2026, 6, 20, 19, 0), "Municipal Arena",
                 status, null, null,
-                100L, 200L, 101L, "Lions FC", 102L, "Eagles FC"
+                100L, 200L, 101L, "Lions FC", 102L, "Eagles FC",
+                null, null, null, null, false, null, null, null, null
         );
     }
 
@@ -164,7 +169,7 @@ class MatchControllerTest {
         @DisplayName("should return 200 with filtered page of matches")
         void shouldReturn200WithPage() throws Exception {
             var match = aMatch(MatchStatus.SCHEDULED);
-            when(service.findAll(eq(100L), eq(200L), eq(MatchStatus.SCHEDULED), any(Pageable.class)))
+            when(service.findAll(eq(100L), eq(200L), eq(null), eq(null), eq(MatchStatus.SCHEDULED), any(Pageable.class)))
                     .thenReturn(new PageImpl<>(List.of(match), PageRequest.of(0, 10), 1));
             when(mapper.toSummary(match)).thenReturn(aSummary(MatchStatus.SCHEDULED));
 
@@ -175,6 +180,23 @@ class MatchControllerTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.content[0].id").value(1))
                     .andExpect(jsonPath("$.content[0].homeTeamName").value("Lions FC"));
+        }
+
+        @Test
+        @DisplayName("should forward stageId and groupId filters")
+        void shouldForwardStageAndGroupFilters() throws Exception {
+            var match = aMatch(MatchStatus.SCHEDULED);
+            when(service.findAll(eq(null), eq(null), eq(5L), eq(9L), eq(null), any(Pageable.class)))
+                    .thenReturn(new PageImpl<>(List.of(match), PageRequest.of(0, 10), 1));
+            when(mapper.toSummary(match)).thenReturn(aSummary(MatchStatus.SCHEDULED));
+
+            mockMvc.perform(get("/v1/matches")
+                            .param("stageId", "5")
+                            .param("groupId", "9"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.content[0].id").value(1));
+
+            verify(service).findAll(eq(null), eq(null), eq(5L), eq(9L), eq(null), any(Pageable.class));
         }
 
         @Test
@@ -388,6 +410,76 @@ class MatchControllerTest {
                     .andExpect(jsonPath("$.errors[0].field").value("notes"));
 
             verifyNoInteractions(service);
+        }
+    }
+
+    @Nested
+    @DisplayName("PATCH /v1/matches/{id}/administrative-decision")
+    class AdministrativeDecision {
+
+        @Test
+        @DisplayName("should apply administrative decision and return 200")
+        void shouldApplyDecision() throws Exception {
+            var match = aMatch(MatchStatus.COMPLETED);
+            when(service.applyAdministrativeDecision(eq(1L), any(MatchAdministrativeDecisionRequest.class)))
+                    .thenReturn(match);
+            when(mapper.toResponse(match)).thenReturn(new MatchResponse(
+                    1L, 1, LocalDateTime.of(2026, 6, 20, 19, 0), "Municipal Arena",
+                    MatchStatus.COMPLETED, 0, 3,
+                    100L, "Municipal Cup", 200L, "U-20",
+                    10L, 101L, "Lions FC",
+                    20L, 102L, "Eagles FC",
+                    "Irregular athlete fielded", null,
+                    5L, StageType.KNOCKOUT, null, null, 1, false, 9L, BracketSlot.HOME,
+                    null, null, 20L, MatchResolutionType.ADMINISTRATIVE_DECISION
+            ));
+
+            mockMvc.perform(patch("/v1/matches/1/administrative-decision")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "winnerRegistrationId": 20,
+                                      "notes": "Irregular athlete fielded"
+                                    }
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.winnerRegistrationId").value(20))
+                    .andExpect(jsonPath("$.resolutionType").value("ADMINISTRATIVE_DECISION"));
+        }
+
+        @Test
+        @DisplayName("should return 400 when justification notes are blank")
+        void shouldRejectBlankNotes() throws Exception {
+            mockMvc.perform(patch("/v1/matches/1/administrative-decision")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "winnerRegistrationId": 20,
+                                      "notes": "   "
+                                    }
+                                    """))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("notes"));
+
+            verifyNoInteractions(service);
+        }
+
+        @Test
+        @DisplayName("should return 409 when next match already started")
+        void shouldReturn409OnProgressionConflict() throws Exception {
+            when(service.applyAdministrativeDecision(eq(1L), any(MatchAdministrativeDecisionRequest.class)))
+                    .thenThrow(new StageProgressionConflictException(
+                            "Cannot override match result because the next match has already started or completed"));
+
+            mockMvc.perform(patch("/v1/matches/1/administrative-decision")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "winnerRegistrationId": 20,
+                                      "notes": "Post-match punishment"
+                                    }
+                                    """))
+                    .andExpect(status().isConflict());
         }
     }
 

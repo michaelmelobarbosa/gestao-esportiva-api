@@ -40,6 +40,7 @@ import br.gov.quixada.sports.team.TeamStatus;
 import br.gov.quixada.sports.registration.TeamRegistration;
 import br.gov.quixada.sports.registration.TeamRegistrationRepository;
 import br.gov.quixada.sports.registration.RegistrationStatus;
+import br.gov.quixada.sports.match.dto.MatchAdministrativeDecisionRequest;
 import br.gov.quixada.sports.match.dto.MatchCreateRequest;
 import br.gov.quixada.sports.match.dto.MatchResultRequest;
 import br.gov.quixada.sports.match.dto.MatchScheduleGenerateRequest;
@@ -48,6 +49,13 @@ import br.gov.quixada.sports.match.exception.InvalidMatchException;
 import br.gov.quixada.sports.match.exception.MatchNotFoundException;
 import br.gov.quixada.sports.match.exception.MatchScheduleAlreadyExistsException;
 import br.gov.quixada.sports.match.exception.MatchStatusTransitionException;
+import br.gov.quixada.sports.stage.Stage;
+import br.gov.quixada.sports.stage.StageBlueprintCodec;
+import br.gov.quixada.sports.stage.StageProgressionService;
+import br.gov.quixada.sports.stage.StageRepository;
+import br.gov.quixada.sports.stage.StageStatus;
+import br.gov.quixada.sports.stage.StageType;
+import tools.jackson.databind.ObjectMapper;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("MatchService")
@@ -67,6 +75,12 @@ class MatchServiceTest {
     @Mock
     private CategoryRepository categoryRepository;
 
+    @Mock
+    private StageRepository stageRepository;
+
+    @Mock
+    private StageProgressionService stageProgressionService;
+
     private RoundRobinScheduler roundRobinScheduler;
 
     private MatchService service;
@@ -75,12 +89,16 @@ class MatchServiceTest {
     void setUp() {
         var clock = Clock.fixed(Instant.parse("2026-06-15T12:00:00Z"), ZoneId.of("America/Fortaleza"));
         roundRobinScheduler = new RoundRobinScheduler();
+        var blueprintCodec = new StageBlueprintCodec(new ObjectMapper());
         service = new MatchService(
                 repository,
                 teamRegistrationRepository,
                 competitionRepository,
                 categoryRepository,
                 roundRobinScheduler,
+                stageRepository,
+                blueprintCodec,
+                stageProgressionService,
                 clock);
     }
 
@@ -181,7 +199,10 @@ class MatchServiceTest {
     @Test
     @DisplayName("should start a scheduled match")
     void shouldStartMatch() {
-        var match = Match.builder().id(1L).scheduledAt(SCHEDULED_AT).status(MatchStatus.SCHEDULED).build();
+        var home = registration(1L, RegistrationStatus.APPROVED, 10L, "Team A");
+        var away = registration(2L, RegistrationStatus.APPROVED, 10L, "Team B");
+        var match = Match.builder().id(1L).scheduledAt(SCHEDULED_AT)
+                .homeRegistration(home).awayRegistration(away).status(MatchStatus.SCHEDULED).build();
         when(repository.findById(1L)).thenReturn(Optional.of(match));
 
         var result = service.changeStatus(1L, MatchStatus.IN_PROGRESS);
@@ -190,9 +211,23 @@ class MatchServiceTest {
     }
 
     @Test
+    @DisplayName("should block starting a TBD match without teams defined")
+    void shouldBlockStartMatchWithoutTeams() {
+        var match = Match.builder().id(1L).scheduledAt(SCHEDULED_AT).status(MatchStatus.SCHEDULED).build();
+        when(repository.findById(1L)).thenReturn(Optional.of(match));
+
+        assertThatThrownBy(() -> service.changeStatus(1L, MatchStatus.IN_PROGRESS))
+                .isInstanceOf(InvalidMatchException.class)
+                .hasMessage("Both teams must be defined before starting the match");
+    }
+
+    @Test
     @DisplayName("should block starting a match when scheduledAt is null")
     void shouldBlockStartMatchWithoutScheduledAt() {
-        var match = Match.builder().id(1L).scheduledAt(null).status(MatchStatus.SCHEDULED).build();
+        var home = registration(1L, RegistrationStatus.APPROVED, 10L, "Team A");
+        var away = registration(2L, RegistrationStatus.APPROVED, 10L, "Team B");
+        var match = Match.builder().id(1L).scheduledAt(null)
+                .homeRegistration(home).awayRegistration(away).status(MatchStatus.SCHEDULED).build();
         when(repository.findById(1L)).thenReturn(Optional.of(match));
 
         assertThatThrownBy(() -> service.changeStatus(1L, MatchStatus.IN_PROGRESS))
@@ -374,6 +409,8 @@ class MatchServiceTest {
             when(competitionRepository.findById(1L)).thenReturn(Optional.of(competition));
             when(categoryRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(category));
             when(repository.existsActiveByCompetitionAndCategory(1L, 10L, MatchStatus.CANCELED)).thenReturn(false);
+            when(stageRepository.existsByCategoryIdAndStatusNot(10L, StageStatus.CANCELED)).thenReturn(false);
+            when(stageRepository.save(any(Stage.class))).thenAnswer(invocation -> invocation.getArgument(0));
             when(teamRegistrationRepository.findByCompetitionIdAndCategoryIdAndStatus(
                     1L, 10L, RegistrationStatus.APPROVED))
                     .thenReturn(List.of(t1, t2, t3));
@@ -402,6 +439,8 @@ class MatchServiceTest {
             when(competitionRepository.findById(1L)).thenReturn(Optional.of(competition));
             when(categoryRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(category));
             when(repository.existsActiveByCompetitionAndCategory(1L, 10L, MatchStatus.CANCELED)).thenReturn(false);
+            when(stageRepository.existsByCategoryIdAndStatusNot(10L, StageStatus.CANCELED)).thenReturn(false);
+            when(stageRepository.save(any(Stage.class))).thenAnswer(invocation -> invocation.getArgument(0));
             when(teamRegistrationRepository.findByCompetitionIdAndCategoryIdAndStatus(
                     1L, 10L, RegistrationStatus.APPROVED))
                     .thenReturn(List.of(t1, t2));
@@ -644,5 +683,76 @@ class MatchServiceTest {
         assertThat(service.changeStatus(1L, MatchStatus.COMPLETED)).isSameAs(completed);
         assertThatThrownBy(() -> service.changeStatus(2L, MatchStatus.COMPLETED))
                 .isInstanceOf(MatchStatusTransitionException.class);
+    }
+
+    @Test
+    @DisplayName("should require non-tied penalty shootout for tied knockout match and notify progression")
+    void shouldValidateKnockoutPenaltiesAndNotifyProgression() {
+        var home = registration(1L, RegistrationStatus.APPROVED, 10L, "Team A");
+        var away = registration(2L, RegistrationStatus.APPROVED, 10L, "Team B");
+        var knockoutStage = Stage.builder().id(5L).type(StageType.KNOCKOUT).status(StageStatus.IN_PROGRESS).build();
+        var match = Match.builder()
+                .id(1L)
+                .stage(knockoutStage)
+                .round(1)
+                .homeRegistration(home)
+                .awayRegistration(away)
+                .status(MatchStatus.IN_PROGRESS)
+                .build();
+        when(repository.findById(1L)).thenReturn(Optional.of(match));
+
+        assertThatThrownBy(() -> service.recordResult(1L, new MatchResultRequest(1, 1)))
+                .isInstanceOf(InvalidMatchException.class)
+                .hasMessage("Knockout match tied in regular time requires a non-tied penalty shootout");
+
+        assertThatThrownBy(() -> service.recordResult(1L, new MatchResultRequest(1, 1, 4, 4, null, null)))
+                .isInstanceOf(InvalidMatchException.class);
+
+        var completed = service.recordResult(1L, new MatchResultRequest(1, 1, 4, 5, null, null));
+
+        assertThat(completed.getStatus()).isEqualTo(MatchStatus.COMPLETED);
+        assertThat(completed.getResolutionType()).isEqualTo(MatchResolutionType.PENALTIES);
+        assertThat(completed.getWinnerRegistration()).isSameAs(away);
+        verify(stageProgressionService).onMatchCompleted(completed);
+    }
+
+    @Test
+    @DisplayName("should record walkover result and delegate progression")
+    void shouldRecordWalkoverResult() {
+        var home = registration(1L, RegistrationStatus.APPROVED, 10L, "Team A");
+        var away = registration(2L, RegistrationStatus.APPROVED, 10L, "Team B");
+        var knockoutStage = Stage.builder().id(5L).type(StageType.KNOCKOUT).status(StageStatus.IN_PROGRESS).build();
+        var match = Match.builder()
+                .id(1L)
+                .stage(knockoutStage)
+                .round(1)
+                .homeRegistration(home)
+                .awayRegistration(away)
+                .status(MatchStatus.IN_PROGRESS)
+                .build();
+        when(repository.findById(1L)).thenReturn(Optional.of(match));
+
+        var completed = service.recordResult(1L, new MatchResultRequest(null, null, null, null, 1L, "No-show"));
+
+        assertThat(completed.getHomeGoals()).isEqualTo(3);
+        assertThat(completed.getAwayGoals()).isEqualTo(0);
+        assertThat(completed.getResolutionType()).isEqualTo(MatchResolutionType.WALKOVER);
+        assertThat(completed.getWinnerRegistration()).isSameAs(home);
+        assertThat(completed.getNotes()).isEqualTo("No-show");
+        verify(stageProgressionService).onMatchCompleted(completed);
+    }
+
+    @Test
+    @DisplayName("should delegate administrative decision to StageProgressionService")
+    void shouldDelegateAdministrativeDecision() {
+        var match = Match.builder().id(1L).status(MatchStatus.COMPLETED).build();
+        var request = new MatchAdministrativeDecisionRequest(null, null, null, null, 2L, "Disqualified");
+        when(repository.findById(1L)).thenReturn(Optional.of(match));
+        when(stageProgressionService.applyAdministrativeDecision(match, request)).thenReturn(match);
+
+        var result = service.applyAdministrativeDecision(1L, request);
+
+        assertThat(result).isSameAs(match);
+        verify(stageProgressionService).applyAdministrativeDecision(match, request);
     }
 }

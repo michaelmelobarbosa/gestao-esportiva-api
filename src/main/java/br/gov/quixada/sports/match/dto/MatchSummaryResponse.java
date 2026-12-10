@@ -1,5 +1,6 @@
 package br.gov.quixada.sports.match.dto;
 
+import br.gov.quixada.sports.match.MatchResolutionType;
 import br.gov.quixada.sports.match.MatchStatus;
 
 import java.time.LocalDateTime;
@@ -17,6 +18,15 @@ public record MatchSummaryResponse(
         Long homeTeamId,
         String homeTeamName,
         Long awayTeamId,
-        String awayTeamName
+        String awayTeamName,
+        Long stageId,
+        Long groupId,
+        String groupCode,
+        Integer bracketPosition,
+        boolean thirdPlace,
+        Integer homePenaltyGoals,
+        Integer awayPenaltyGoals,
+        Long winnerRegistrationId,
+        MatchResolutionType resolutionType
 ) {
 }
